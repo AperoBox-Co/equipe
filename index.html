@@ -17,6 +17,7 @@
 <style>
 :root{color-scheme:light;--bg:#fff;--card:#f6f3f0;--ink:#111;--mute:#5d5a57;--line:#e4ded8;--coral:#ff6f5e;--teal:#0f6e75;--teal-soft:#d8eeee;--no:#c23a2c}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{height:100%}
 body{margin:0;background:#111;color:var(--ink);font:16px/1.5 "Nunito Sans",system-ui,sans-serif;overflow:hidden}
 h1,h2,h3{font-family:"Baloo 2",system-ui,sans-serif;line-height:1.05;margin:0}
@@ -349,7 +350,7 @@ async function start(){
   S.me=me;$('top').hidden=false;$('tabs').hidden=false;
   $('screen').innerHTML='<div class="loading">Chargement…</div>';
   await loadAll();render({force:true});live();
-  if(Notification?.permission==='granted')subscribePush(true);
+  if(window.Notification&&Notification.permission==='granted'&&'serviceWorker' in navigator)subscribePush(true);
 }
 async function subscribePush(silent){
   try{
