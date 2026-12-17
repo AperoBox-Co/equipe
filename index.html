@@ -115,6 +115,13 @@ textarea{min-height:70px;resize:vertical}
 .plan{background:var(--teal-soft);border-radius:12px;padding:10px 12px;font-weight:700;font-size:14px}
 .just{background:#fbe1dd;border-radius:14px;padding:12px;display:grid;gap:6px}
 .loading{display:grid;place-items:center;height:100%;color:var(--mute);font-weight:700}
+.secbtn{display:flex;align-items:center;gap:10px;background:#111;color:#fff;border:0;border-radius:18px;padding:14px;width:100%;text-align:left;cursor:pointer;margin-bottom:12px;font-weight:800}
+.secbtn small{display:block;font-weight:500;color:#bbb}
+.pinpad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:280px;margin:18px auto}
+.pinpad button{height:62px;border-radius:16px;border:1px solid var(--line);background:var(--bg);font-size:24px;font-weight:800;cursor:pointer}
+.pindots{display:flex;justify-content:center;gap:14px;margin:14px 0}.pindots i{width:16px;height:16px;border-radius:50%;border:2px solid var(--teal)}.pindots i.on{background:var(--teal)}
+.ev{display:flex;gap:10px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line)}.ev b{display:block}.ev small{color:var(--mute)}.ev .t{min-width:48px;font-weight:800}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}.chips button{border:1px solid var(--line);background:var(--bg);border-radius:20px;padding:6px 11px;font-weight:700;cursor:pointer}.chips button[aria-pressed=true]{background:var(--teal);color:#fff;border-color:var(--teal)}
 </style>
 </head>
 <body>
@@ -188,7 +195,7 @@ async function sign(paths){const need=[...new Set(paths.filter(p=>p&&!signed[p])
 
 // ---------- état ----------
 const S={me:null,profiles:{},note:null,shifts:[],msgs:[],leaves:[],expenses:[],hours:[],hday:null,hplan:null,doc:null,lmode:'conge',wk:0,editNote:false,photo:null,fphoto:null,addShift:false};
-let tab=(location.hash||'#accueil').slice(1);if(!['accueil','planning','heures','equipe','conges','frais'].includes(tab))tab='accueil';
+let tab=(location.hash||'#accueil').slice(1);if(!['accueil','planning','heures','equipe','conges','frais','secu'].includes(tab))tab='accueil';
 const isResp=()=>S.me&&S.me.role==='responsable';
 const nameOf=id=>S.profiles[id]?.name||'Quelqu\'un';
 const mineShift=s=>s.people.some(p=>first(p)===first(S.me.name));
@@ -253,7 +260,7 @@ function accueil(){
   const note=S.editNote?`<div class="note"><div class="nh"><span>${pin} Note pour toute l'équipe</span></div><form id="fnote"><textarea id="ntxt" aria-label="Texte de la note">${esc(n?.txt)}</textarea><div class="row"><button class="btn sm coral">Publier et prévenir</button><button type="button" class="btn sm ghost" id="ncancel">Annuler</button></div></form></div>`
    :`<div class="note"><div class="nh"><span>${pin} Note de l'équipe</span>${isResp()?'<button class="btn sm ghost" id="nedit">Modifier</button>':''}</div><p>${esc(n?.txt||'Aucune note pour le moment.')}</p>${n?.updated_by?`<small>${esc(nameOf(n.updated_by))} · ${hhmm(n.updated_at)}</small>`:''}</div>`;
   return `<h1 class="hello">Bonjour ${esc(S.me.name)}</h1><p class="sub">${todayD().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})}${isResp()?' · responsable':''}</p>
-  ${pushBox()}${note}
+  ${pushBox()}${isResp()?`<button class="secbtn" data-go="secu"><span style="font-size:22px">🔒</span><span>Espace Sécurité<small>Camions et caméras · accès réservé</small></span></button>`:''}${note}
   ${next?`<div class="next"><small>${next.day===t?"Aujourd'hui":'Prochain créneau · '+parse(next.day).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric'})}</small><h2>${esc(next.place)}</h2><p>${esc(next.hours)}</p></div>`:''}
   ${(()=>{const t=iso(todayD());const ss=S.shifts.filter(s=>s.day===t&&mineShift(s));if(!ss.length||S.hours.some(x=>x.user_id===S.me.id&&x.day===t))return'';const e=Math.max(...ss.map(s=>parseH(s.hours)?.end??0));const n=new Date();const now=n.getHours()*60+n.getMinutes();return now>=e-30?'<button class="warn" data-go="heures">⚠️ Attention : n\'oubliez pas de noter vos heures d\'aujourd\'hui</button>':''})()}
   <button class="today" data-go="equipe"><b>${todays.length} lieu${todays.length>1?'x':''}</b>aujourd'hui · ${todays.reduce((a,s)=>a+s.people.length,0)} personne(s) en poste · voir qui est où</button>
@@ -356,7 +363,49 @@ function frais(){
   <p class="err" id="eerr"></p><button class="btn coral full" id="esend">Envoyer la note</button></form>
   <h3 class="h">Mes notes</h3><div class="list">${mine.map(e=>ei(e,false)).join('')||'<p class="empty">Aucune note.</p>'}</div>`;
 }
-const V={accueil,planning,heures,equipe,conges,frais};
+
+// ---------- espace Sécurité (réservé) ----------
+const SK={moteur_on:'🟢',moteur_off:'🔴',sortie_depot:'🚚',entree_depot:'🏠',camera:'📹',autre:'ℹ️'};
+const SEC={ev:[],veh:'',unlocked:false,pin:'',step:'',first:''};
+const pinKey=()=>'secuPin_'+(S.me?.id||'');
+async function sha(t){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+async function loadSecu(){if(!S.me?.secu)return;const {data}=await sb.from('secu_events').select('*').order('at',{ascending:false}).limit(300);SEC.ev=data||[]}
+function pinView(title,sub){const d=[0,1,2,3].map(i=>`<i class="${i<SEC.pin.length?'on':''}"></i>`).join('');
+  return `<h1 class="hello">🔒 ${title}</h1><p class="sub">${sub}</p><div class="pindots">${d}</div>
+  <div class="pinpad">${[1,2,3,4,5,6,7,8,9,'',0,'⌫'].map(k=>k===''?'<span></span>':`<button data-pin="${k}">${k}</button>`).join('')}</div>
+  ${SEC.step==='ask'?'<p class="fine"><button class="btn sm ghost" id="pinforgot">Code oublié</button></p>':''}`}
+function secu(){
+  if(!isResp())return '<p class="empty">Accès réservé.</p>';
+  if(!S.me.secu)return `<h1 class="hello">🔒 Espace Sécurité</h1><p class="sub">Accès réservé. Entrez le code d'accès Sécurité qui vous a été remis.</p>
+    <form id="fsecu"><label>Code d'accès<input id="seccode" autocapitalize="characters" autocomplete="off" required></label><p class="err" id="secerr"></p><button class="btn coral full">Valider</button></form>`;
+  if(!SEC.unlocked){
+    if(!localStorage.getItem(pinKey())){SEC.step=SEC.first?'confirm':'new';return pinView(SEC.first?'Confirmez votre code':'Choisissez un code','Code à 4 chiffres demandé à chaque ouverture de l\'espace Sécurité sur ce téléphone.')}
+    SEC.step='ask';return pinView('Espace Sécurité','Entrez votre code à 4 chiffres.')}
+  const vs=[...new Set(SEC.ev.map(e=>e.vehicle).filter(Boolean))].sort();
+  const list=SEC.ev.filter(e=>!SEC.veh||e.vehicle===SEC.veh);
+  let day='',html='';
+  for(const e of list){const d=new Date(e.at);const k=d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
+    if(k!==day){day=k;html+=`<h3 class="h">${esc(k)}</h3>`}
+    const map=e.lat&&e.lng?` · <a href="https://www.google.com/maps?q=${e.lat},${e.lng}" target="_blank" rel="noopener">voir sur la carte</a>`:'';
+    html+=`<div class="ev"><span class="t">${pad(d.getHours())}:${pad(d.getMinutes())}</span><span style="font-size:20px">${SK[e.kind]||'ℹ️'}</span><div><b>${esc(e.vehicle||'—')}</b><small>${esc(e.label)}${map}</small></div></div>`}
+  return `<h1 class="hello">🔒 Sécurité</h1><p class="sub">Camions et caméras · visible uniquement par les personnes autorisées</p>
+  ${pushBox()}
+  <div class="alert"><p><b>Suivi en direct des camions :</b> bientôt disponible ici (en attente du compte MyGeotab dédié).</p></div>
+  <div class="chips"><button data-veh="" aria-pressed="${!SEC.veh}">Tous</button>${vs.map(v=>`<button data-veh="${esc(v)}" aria-pressed="${SEC.veh===v}">${esc(v)}</button>`).join('')}</div>
+  <div>${html||'<p class="empty">Aucun événement pour le moment. Les démarrages et arrêts moteur apparaîtront ici.</p>'}</div>
+  <p class="fine"><button class="btn sm ghost" id="seclock">Verrouiller</button></p>`;
+}
+async function pinKeyPress(k){
+  if(k==='⌫'){SEC.pin=SEC.pin.slice(0,-1);return render({force:true})}
+  if(SEC.pin.length>=4)return;SEC.pin+=k;render({force:true});if(SEC.pin.length<4)return;
+  const h=await sha(S.me.id+':'+SEC.pin);const p=SEC.pin;SEC.pin='';
+  if(SEC.step==='new'){SEC.first=h;return render({force:true})}
+  if(SEC.step==='confirm'){if(h===SEC.first){localStorage.setItem(pinKey(),h);SEC.first='';SEC.unlocked=true;await loadSecu();toast('Code enregistré ✓')}else{SEC.first='';toast('Les deux codes ne correspondent pas, recommencez.')}return render({force:true})}
+  if(h===localStorage.getItem(pinKey())){SEC.unlocked=true;await loadSecu()}else{toast('Code incorrect');if(navigator.vibrate)navigator.vibrate(150)}
+  void p;render({force:true});
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){SEC.unlocked=false;SEC.pin=''}});
+const V={accueil,planning,heures,equipe,conges,frais,secu};
 function badges(){const b=document.querySelectorAll('#tabs button');b.forEach(x=>x.querySelector('.dot')?.remove());
   if(!isResp())return;const l=S.leaves.filter(x=>x.status==='attente'&&x.user_id!==S.me.id).length,e=S.expenses.filter(x=>x.status==='attente'&&x.user_id!==S.me.id).length;
   const put=(t,n)=>{if(!n)return;const el=document.querySelector(`#tabs button[data-t=${t}]`);const d=document.createElement('span');d.className='dot';d.textContent=n;el.appendChild(d)};put('conges',l);put('frais',e);put('heures',S.hours.filter(x=>x.ot_status==='attente'&&x.user_id!==S.me.id).length)}
@@ -372,7 +421,7 @@ function render(keepScroll){
   if(keepScroll)sc.scrollTop=y;
   if(tab==='equipe'&&!keepScroll)sc.scrollTop=sc.scrollHeight;
 }
-function go(t){tab=t;if(location.hash!=='#'+t)history.replaceState(null,'','#'+t);S.editNote=false;render({force:true});if(tab!=='equipe')$('screen').scrollTop=0}
+function go(t){if(tab==='secu'&&t!=='secu'){SEC.unlocked=false;SEC.pin=''}tab=t;if(location.hash!=='#'+t)history.replaceState(null,'','#'+t);S.editNote=false;render({force:true});if(tab!=='equipe')$('screen').scrollTop=0}
 
 // ---------- temps réel ----------
 let chan=null;
@@ -386,6 +435,7 @@ function live(){
    .on('postgres_changes',{event:'*',schema:'public',table:'leaves'},()=>re(loadLeaves,['conges']))
    .on('postgres_changes',{event:'*',schema:'public',table:'expenses'},()=>re(loadExp,['frais']))
    .on('postgres_changes',{event:'*',schema:'public',table:'hours'},()=>re(loadHours,['heures']))
+   .on('postgres_changes',{event:'INSERT',schema:'public',table:'secu_events'},async()=>{if(!S.me?.secu)return;await loadSecu();if(tab==='secu'&&SEC.unlocked)render(true)})
    .subscribe();
 }
 document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&S.me){await loadAll();render(true)}});
@@ -394,7 +444,7 @@ document.addEventListener('visibilitychange',async()=>{if(document.visibilitySta
 async function start(){
   const {data:{session}}=await sb.auth.getSession();
   if(!session){S.me=null;return authView()}
-  const {data:me}=await sb.from('profiles').select('id,name,role').eq('id',session.user.id).maybeSingle();
+  const {data:me}=await sb.from('profiles').select('id,name,role,secu').eq('id',session.user.id).maybeSingle();
   if(!me){S.me=null;return joinView()}
   S.me=me;$('top').hidden=false;$('tabs').hidden=false;
   $('screen').innerHTML='<div class="loading">Chargement…</div>';
@@ -423,6 +473,10 @@ const scr=$('screen');
 scr.addEventListener('click',async e=>{
   const t=e.target.closest('button,[data-go]');if(!t)return;
   if(t.dataset.go)return go(t.dataset.go);
+  if(t.dataset.pin!==undefined)return pinKeyPress(t.dataset.pin);
+  if(t.dataset.veh!==undefined){SEC.veh=t.dataset.veh;return render({force:true})}
+  if(t.id==='seclock'){SEC.unlocked=false;return go('accueil')}
+  if(t.id==='pinforgot'){if(confirm('Réinitialiser le code de ce téléphone ? Il faudra ressaisir le code d\'accès Sécurité.')){localStorage.removeItem(pinKey());S.me.secu=false;SEC.first='';render({force:true})}return}
   if(t.dataset.m){authMode=t.dataset.m;return authView()}
   if(t.id==='skip'){sessionStorage.setItem('skipInstall','1');return authView()}
   if(t.id==='logout2'){await sb.auth.signOut();return authView()}
@@ -458,6 +512,7 @@ scr.addEventListener('change',async e=>{
 scr.addEventListener('submit',async e=>{
   e.preventDefault();const id=e.target.id;const btn=e.target.querySelector('button:not([type=button])');if(btn)btn.disabled=true;
   try{
+  if(id==='fsecu'){const {error}=await sb.rpc('join_secu',{p_code:$('seccode').value.trim()});if(error){$('secerr').textContent=/incorrect/i.test(error.message)?'Code incorrect.':errMsg(error);return}S.me.secu=true;localStorage.removeItem(pinKey());SEC.first='';return render({force:true})}
   if(id==='fauth'){
     const mail=$('amail').value.trim(),pass=$('apass').value;
     if(authMode==='signup'){
