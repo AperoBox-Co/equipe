@@ -390,11 +390,28 @@ function secu(){
     html+=`<div class="ev"><span class="t">${pad(d.getHours())}:${pad(d.getMinutes())}</span><span style="font-size:20px">${SK[e.kind]||'ℹ️'}</span><div><b>${esc(e.vehicle||'—')}</b><small>${esc(e.label)}${map}</small></div></div>`}
   return `<h1 class="hello">🔒 Sécurité</h1><p class="sub">Camions et caméras · visible uniquement par les personnes autorisées</p>
   ${pushBox()}
-  <div class="alert"><p><b>Suivi en direct des camions :</b> bientôt disponible ici (en attente du compte MyGeotab dédié).</p></div>
+  <h3 class="h">En direct</h3><div id="secmap" style="height:280px;border-radius:18px;margin-bottom:8px;background:#e9eef0"></div><div id="seclive">${liveList()}</div>
+  <h3 class="h">Historique</h3>
   <div class="chips"><button data-veh="" aria-pressed="${!SEC.veh}">Tous</button>${vs.map(v=>`<button data-veh="${esc(v)}" aria-pressed="${SEC.veh===v}">${esc(v)}</button>`).join('')}</div>
   <div>${html||'<p class="empty">Aucun événement pour le moment. Les démarrages et arrêts moteur apparaîtront ici.</p>'}</div>
   <p class="fine"><button class="btn sm ghost" id="seclock">Verrouiller</button></p>`;
 }
+
+SEC.live={trucks:[],err:'',at:null};let secMap=null,secMk={},secTimer=null;
+const ago=s=>{if(!s)return'';const m=String(s).match(/(?:(\d+)\.)?(\d+):(\d+):(\d+)/);if(!m)return'';const mins=(+(m[1]||0))*1440+(+m[2])*60+(+m[3]);return mins<1?"à l'instant":mins<60?mins+' min':Math.floor(mins/60)+' h '+pad(mins%60)};
+function liveList(){const L=SEC.live;if(L.err)return `<p class="empty">${esc(L.err)}</p>`;if(!L.at)return '<p class="empty">Chargement des positions…</p>';
+  return L.trucks.map(t=>`<div class="ev"><span style="font-size:20px">${t.driving?'🚚':'🅿️'}</span><div><b>${esc(t.name)}</b><small>${t.driving?'En route · '+Math.round(t.speed||0)+' km/h':'À l\'arrêt'}${ago(t.since)?' depuis '+ago(t.since):''}${t.communicating===false?' · hors connexion':''}</small></div></div>`).join('')+`<p class="fine">Mis à jour à ${new Date(L.at).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})} · actualisation toutes les 30 s</p>`}
+async function loadLive(){try{const {data,error}=await sb.functions.invoke('geotab-live',{body:{}});if(error){let m='Suivi en direct indisponible pour le moment.';try{const j=await error.context.json();if(j?.error)m=j.error}catch(_){}SEC.live={trucks:[],err:m,at:null}}else SEC.live={trucks:data.trucks||[],err:'',at:data.at}}catch(e){SEC.live={trucks:[],err:'Pas de connexion internet.',at:null}}}
+async function leaflet(){if(window.L)return;const c=document.createElement('link');c.rel='stylesheet';c.href='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css';document.head.appendChild(c);const m=await import('https://cdn.jsdelivr.net/npm/leaflet@1.9.4/+esm');window.L=m.default||m}
+function drawLive(){const el=$('secmap');if(!el||!window.L)return;
+  if(!secMap||secMap.getContainer()!==el){secMap=L.map(el,{zoomControl:true,attributionControl:true}).setView([50.81,1.70],10);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(secMap);secMk={};secMap._fit=false}
+  const pts=[];for(const t of SEC.live.trucks){if(!t.lat||!t.lng)continue;pts.push([t.lat,t.lng]);const ic=L.divIcon({className:'',html:`<div style="background:${t.driving?'#ea735f':'#0f6e75'};color:#fff;border-radius:12px;padding:3px 7px;font:700 12px sans-serif;white-space:nowrap;box-shadow:0 1px 4px #0005">${t.driving?'🚚':'🅿️'} ${esc(t.name)}</div>`,iconAnchor:[10,12]});
+    if(secMk[t.name])secMk[t.name].setLatLng([t.lat,t.lng]).setIcon(ic);else secMk[t.name]=L.marker([t.lat,t.lng],{icon:ic}).addTo(secMap)}
+  if(pts.length&&!secMap._fit){secMap.fitBounds(pts,{padding:[30,30],maxZoom:13});secMap._fit=true}
+  const ll=$('seclive');if(ll)ll.innerHTML=liveList()}
+async function afterSecu(){if(tab!=='secu'||!SEC.unlocked||!S.me?.secu)return;try{await leaflet()}catch(_){}
+  if(!SEC.live.at&&!SEC.live.err)await loadLive();drawLive();
+  if(!secTimer)secTimer=setInterval(async()=>{if(tab!=='secu'||!SEC.unlocked||document.visibilityState!=='visible'){clearInterval(secTimer);secTimer=null;return}await loadLive();drawLive()},30000)}
 async function pinKeyPress(k){
   if(k==='⌫'){SEC.pin=SEC.pin.slice(0,-1);return render({force:true})}
   if(SEC.pin.length>=4)return;SEC.pin+=k;render({force:true});if(SEC.pin.length<4)return;
@@ -414,7 +431,7 @@ function render(keepScroll){
   const sc=$('screen');const y=sc.scrollTop;
   const focus=document.activeElement&&document.activeElement.id;const val=focus&&document.activeElement.value;
   if(focus&&['mtxt','ntxt','lmotif','edesc','eamt','splace','shours','sother','hjust','hstart','hend','hpause','amotif'].includes(focus)&&!keepScroll?.force)return; // ne pas effacer une saisie en cours
-  sc.innerHTML=V[tab]();
+  sc.innerHTML=V[tab]();secMap=null;if(tab==='secu')afterSecu();
   if(tab==='heures'){const d=S.hday||iso(todayD());if(S.hplan?.day===d)calcHours();else planFor(d).then(()=>{if(tab==='heures'&&$('hplan')){$('hplan').textContent=S.hplan.text?'Prévu : '+S.hplan.text:'Aucun créneau prévu pour vous ce jour-là.';calcHours()}})}
   document.querySelectorAll('#tabs button').forEach(b=>b.dataset.t===tab?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
   $('who').textContent=(isResp()?'Responsable · ':'')+S.me.name;badges();
