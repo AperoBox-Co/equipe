@@ -307,11 +307,11 @@ const DS={en_cours:'En cours',reussi:'Objectif atteint',rate:'Non atteint'};
 function streak(uid){let n=0;for(const d of S.defis.filter(x=>x.user_id===uid&&x.status!=='en_cours').sort((a,b)=>b.day.localeCompare(a.day)||b.id-a.id)){if(d.status!=='reussi')break;n++}return n}
 function flame(n,big){return `<span class="flame${n>=2?' on':''}${big?' big':''}" title="Défis réussis d'affilée"><i>🔥</i>${n>=2?`${n} d'affilée`:(n===1?'1 réussi · encore 1 pour allumer la flamme':'Flamme éteinte')}</span>`}
 function defiCards(){const t=iso(todayD());
-  const mine=S.defis.filter(d=>d.user_id===S.me.id&&(d.day===t||(d.status==='en_cours'&&d.day<t&&d.day>=iso(add(todayD(),-3))))).sort((a,b)=>a.day.localeCompare(b.day));
+  const mine=S.defis.filter(d=>d.user_id===S.me.id&&(d.day===t||(d.status==='en_cours'&&d.day<t&&d.day>=iso(add(todayD(),-3)))||(d.day>t&&d.day<=iso(add(todayD(),7))))).sort((a,b)=>a.day.localeCompare(b.day));
   if(!mine.length)return'';const st=streak(S.me.id);
   const last=S.defis.filter(d=>d.user_id===S.me.id&&d.status!=='en_cours').slice(0,10).reverse();
   return mine.map(d=>{const y=parse(d.day).getFullYear()-1;
-    const body=d.status==='en_cours'?`<form id="fdefi" data-id="${d.id}"><label>Mon CA réel de la journée (€)<input id="dca" inputmode="decimal" placeholder="Ex : 640" required></label><div class="dprime" id="dprime">💶 Prime de 2 % du CA dès que tu atteins l'objectif</div>
+    const body=d.day>t?`<div class="dprime">📅 Ton défi aura lieu ${fr(d.day,{weekday:'long',day:'numeric',month:'long'})} : tu pourras saisir ton CA ce jour-là.</div>`:d.status==='en_cours'?`<form id="fdefi" data-id="${d.id}"><label>Mon CA réel de la journée (€)<input id="dca" inputmode="decimal" placeholder="Ex : 640" required></label><div class="dprime" id="dprime">💶 Prime de 2 % du CA dès que tu atteins l'objectif</div>
       <div id="dnotebox" hidden><label>Que s'est-il passé ? <small style="font-weight:600;color:#bbb">(obligatoire si l'objectif n'est pas atteint)</small><textarea id="dnote" maxlength="1000" placeholder="Météo, peu de monde, rupture de stock…"></textarea></label></div>
       <p class="err" id="derr"></p><button class="btn coral full">Valider mon CA</button></form>`
      :(d.status==='reussi'?`<div class="dres ok"><b>Bravo ! 🎉 ${eur(d.ca_reel)}</b>Objectif dépassé de ${eur(d.ca_reel-d.objectif)}. Merci pour ton super travail !<br>💶 Prime gagnée : <b style="display:inline;font-size:20px">${eur(d.prime||0)}</b></div>`
