@@ -267,6 +267,12 @@ async function loadHours(){const {data}=await sb.from('hours').select('*').order
 const signedDocs={};
 async function signDocs(paths){const need=[...new Set(paths.filter(p=>p&&!signedDocs[p]))];if(!need.length)return;
   const {data}=await sb.storage.from('docs').createSignedUrls(need,60*60*12);(data||[]).forEach(d=>{if(d.signedUrl)signedDocs[d.path]=d.signedUrl})}
+async function odoo(body){try{const {data,error}=await sb.functions.invoke('odoo',{body});if(error){let m='Odoo indisponible pour le moment.';try{const j=await error.context.json();if(j?.error)m=j.error}catch(_){}return {error:m}}return data||{}}catch(e){return {error:'Pas de connexion internet.'}}}
+async function syncWeek(silent){const m=add(monday(todayD()),S.wk*7);const r=await odoo({action:'sync_planning',from:iso(m),to:iso(add(m,13))});if(r.error){if(!silent)toast(r.error);return}await loadShifts();if(!silent){toast(`Planning Odoo importé ✓ (${r.creneaux} créneau(x))`)}render(true)}
+async function autoSync(){const k='odooSync';const t=Number(sessionStorage.getItem(k)||0);if(Date.now()-t<30*60e3)return;sessionStorage.setItem(k,String(Date.now()));await syncWeek(true)}
+let caT=null;function caN1(){clearTimeout(caT);caT=setTimeout(async()=>{const place=$('dplace')?.value.trim(),day=$('dday')?.value;const h=$('dn1hint');if(!place||!day||!h)return;h.textContent='recherche dans Odoo…';
+  const r=await odoo({action:'ca_n1',place,day});if(!$('dn1hint'))return;if(r.error){$('dn1hint').textContent='';return}
+  if(!r.found){$('dn1hint').textContent='· rien trouvé dans Odoo';return}$('dn1hint').textContent=`· Odoo : ${r.client}, ${fr(r.date,{weekday:'short',day:'numeric',month:'short',year:'numeric'})}`;$('dn1').value=String(r.ttc).replace('.',',')},500)}
 async function loadDefis(){const {data}=await sb.from('defis').select('*').order('day',{ascending:false}).order('id',{ascending:false}).limit(400);S.defis=data||[]}
 async function loadAll(){await Promise.all([loadHours(),loadProfiles(),loadNote(),loadShifts(),loadMsgs(),loadLeaves(),loadExp(),loadDefis()])}
 
@@ -325,7 +331,7 @@ function defisView(){
    <label>Marché / événement<input id="dplace" list="places2" value="${esc(S.dplace||'')}" placeholder="Marché de Wimereux" required></label>
    <datalist id="places2">${[...new Set(S.shifts.map(s=>s.place).concat(S.defis.map(d=>d.place)))].map(p=>`<option>${esc(p)}</option>`).join('')}</datalist>
    <fieldset style="border:0;padding:0;margin:0;display:grid;gap:6px"><legend style="font-weight:700;font-size:14px;margin-bottom:4px">Vendeur(s) qui reçoivent le défi</legend><div class="who">${profs.map(p=>`<label><input type="checkbox" name="dp" value="${p.id}"${sel.includes(p.id)?' checked':''}>${esc(p.name)}</label>`).join('')}</div></fieldset>
-   <div class="two"><label>CA l'an dernier (€)<input id="dn1" inputmode="decimal" placeholder="500"></label><label>Objectif du jour (€)<input id="dobj" inputmode="decimal" placeholder="600" required></label></div>
+   <div class="two"><label>CA l'an dernier (€) <small id="dn1hint" style="font-weight:600;color:var(--teal)"></small><input id="dn1" inputmode="decimal" placeholder="500"></label><label>Objectif du jour (€)<input id="dobj" inputmode="decimal" placeholder="600" required></label></div>
    <div class="quick" aria-label="Calculer l'objectif"><button type="button" data-dpct="5">+5 %</button><button type="button" data-dpct="10">+10 %</button><button type="button" data-dpct="20">+20 %</button></div>
    <p class="err" id="dferr"></p><button class="btn coral full">Envoyer le défi 🎯</button></form>`;
   const byDay={};S.defis.slice(0,120).forEach(d=>(byDay[d.day]=byDay[d.day]||[]).push(d));
@@ -351,7 +357,7 @@ function primesView(){const k0=iso(todayD()).slice(0,7);
    ${keys.length?`<table class="ptab"><thead><tr><th>Mois</th><th>Défis réussis</th><th>Prime</th></tr></thead><tbody>${keys.map(k=>`<tr><td>${MOIS(k)}</td><td>${mine[k].n}</td><td>${eur(mine[k].t)}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">Pas encore de prime : atteins ton prochain objectif pour déclencher la première ! 🔥</p>'}
    <h3 class="h">Détail ${MOIS(k0).toLowerCase()}</h3><div class="list">${S.defis.filter(d=>d.user_id===S.me.id&&d.day.slice(0,7)===k0&&d.status!=='en_cours').map(d=>`<div class="item"><div class="ic">${d.status==='reussi'?'💶':'·'}</div><div><b>${esc(d.place)} · ${fr(d.day)}</b><small>CA ${eur(d.ca_reel)} · objectif ${eur(d.objectif)}</small></div><b>${d.prime>0?eur(d.prime):'—'}</b></div>`).join('')||'<p class="empty">Aucun défi terminé ce mois-ci.</p>'}</div>`}
   if(isResp()){const all={};S.defis.filter(d=>d.status==='reussi').forEach(d=>{const k=d.day.slice(0,7);(all[k]=all[k]||{})[d.user_id]=(all[k][d.user_id]||0)+Number(d.prime||0)});
-    html+=`<h3 class="h">Primes à verser par vendeur</h3>`+(Object.keys(all).sort().reverse().map(k=>`<p style="font-weight:800;margin:14px 0 6px">${MOIS(k)} · ${eur(Object.values(all[k]).reduce((a,b)=>a+b,0))}</p><table class="ptab"><tbody>${Object.entries(all[k]).sort((a,b)=>b[1]-a[1]).map(([u,t])=>`<tr><td>${esc(nameOf(u))}</td><td>${eur(t)}</td></tr>`).join('')}</tbody></table>`).join('')||'<p class="empty">Aucune prime pour le moment.</p>')}
+    html+=`<h3 class="h">Primes à verser par vendeur</h3>`+(Object.keys(all).sort().reverse().map(k=>`<p style="font-weight:800;margin:14px 0 6px;display:flex;justify-content:space-between;align-items:center;gap:8px"><span>${MOIS(k)} · ${eur(Object.values(all[k]).reduce((a,b)=>a+b,0))}</span><button class="btn sm teal" data-pexp="${k}">Envoyer dans Odoo</button></p><table class="ptab"><tbody>${Object.entries(all[k]).sort((a,b)=>b[1]-a[1]).map(([u,t])=>`<tr><td>${esc(nameOf(u))}</td><td>${eur(t)}</td></tr>`).join('')}</tbody></table>`).join('')||'<p class="empty">Aucune prime pour le moment.</p>')}
   return html}
 function party(){const p=S.party;if(!p)return;const el=document.createElement('div');el.className='party';el.setAttribute('role','dialog');
   el.innerHTML=`<canvas></canvas><div class="pc">${p.ok?`<div class="bigf">${p.st>=2?'🔥':'🎉'}</div><h2>Bravo !</h2><p>Objectif dépassé de ${eur(p.diff)} !</p><p style="font-size:24px">💶 Prime : ${eur(p.prime||0)}</p>${p.st>=2?`<p>La flamme est allumée : ${p.st} défis réussis d'affilée !</p>`:'<p>Encore un défi réussi et ta flamme s\'allume 🔥</p>'}`:`<div class="bigf" style="animation:none">💪</div><h2 style="color:#fff">Merci !</h2><p>Ton CA est bien enregistré.<br>On se rattrape au prochain défi !</p>`}<button class="btn coral" style="margin-top:8px">Continuer</button></div>`;
@@ -374,7 +380,7 @@ function planning(){
    <fieldset style="border:0;padding:0;margin:0;display:grid;gap:6px"><legend style="font-weight:700;font-size:14px;margin-bottom:4px">Qui ?</legend><div class="who">${names.map((n,i)=>`<label><input type="checkbox" value="${esc(n)}" name="sp">${esc(n)}</label>`).join('')}</div>
    <input id="sother" placeholder="Autres personnes (séparées par des virgules)"></fieldset>
    <p class="err" id="serr"></p><div class="row"><button class="btn coral">Ajouter</button><button type="button" class="btn ghost" id="scancel">Fermer</button></div></form>`
-   :`<div class="row" style="margin-top:14px"><button class="btn coral" id="sopen">+ Ajouter un créneau</button><button class="btn ghost" id="splan">Prévenir l'équipe</button></div>`):'';
+   :`<div class="row" style="margin-top:14px"><button class="btn coral" id="sopen">+ Ajouter un créneau</button><button class="btn ghost" id="splan">Prévenir l'équipe</button><button class="btn teal" id="sodoo">🔄 Importer le planning Odoo</button></div>`):'';
   return `<div class="week"><button class="round" id="wprev" aria-label="Semaine précédente">‹</button><h2>Semaine du ${m.toLocaleDateString('fr-FR',{day:'numeric',month:'long'})}</h2><button class="round" id="wnext" aria-label="Semaine suivante">›</button></div>${rows}${form}`;
 }
 function equipe(){
@@ -558,7 +564,7 @@ async function start(){
   if(!me){S.me=null;return joinView()}
   S.me=me;$('top').hidden=false;$('tabs').hidden=false;
   $('screen').innerHTML='<div class="loading">Chargement…</div>';
-  await loadAll();render({force:true});live();
+  await loadAll();render({force:true});live();if(isResp())autoSync();
   if(window.Notification&&Notification.permission==='granted'&&'serviceWorker' in navigator)subscribePush(true);
 }
 async function subscribePush(silent){
@@ -601,9 +607,12 @@ scr.addEventListener('click',async e=>{
   if(t.dataset.inst){t.disabled=true;const s=S.shifts.find(x=>x.id==t.dataset.inst);const {error}=await sb.from('shifts').update({installed:true}).eq('id',t.dataset.inst);if(error){t.disabled=false;return toast(errMsg(error))}
     const {data:m}=await sb.from('messages').insert({txt:`Stand installé : ${s.place} ✓`}).select().single();if(m)notify({type:'message',id:m.id});await Promise.all([loadShifts(),loadMsgs()]);return render({force:true})}
   if(t.dataset.q){const a=$('mtxt');a.value=t.dataset.q;a.focus();return}
-  if(t.dataset.dshift){const s=S.shifts.find(x=>x.id==t.dataset.dshift);if(!s)return;$('dplace').value=s.place;S.dplace=s.place;
+  if(t.dataset.dshift){const s=S.shifts.find(x=>x.id==t.dataset.dshift);if(!s)return;$('dplace').value=s.place;S.dplace=s.place;caN1();
     const ids=Object.values(S.profiles).filter(p=>s.people.some(n=>first(n)===first(p.name))).map(p=>p.id);document.querySelectorAll('input[name=dp]').forEach(i=>i.checked=ids.includes(i.value));return}
   if(t.dataset.dpct){const n=parseFloat(String($('dn1').value).replace(',','.'));if(!(n>0)){toast('Indiquez d\'abord le CA de l\'an dernier.');$('dn1').focus();return}$('dobj').value=String(Math.round(n*(1+Number(t.dataset.dpct)/100)));return}
+  if(t.id==='sodoo'){t.disabled=true;t.textContent='Import en cours…';await syncWeek(false);return}
+  if(t.dataset.pexp){if(!confirm(`Envoyer les primes de ${MOIS(t.dataset.pexp).toLowerCase()} sur les fiches employés Odoo ?`))return;t.disabled=true;const r=await odoo({action:'push_primes',month:t.dataset.pexp});t.disabled=false;
+    if(r.error)return toast(r.error);const ko=(r.vendeurs||[]).filter(v=>!v.ok).map(v=>v.name);toast(ko.length?`Envoyé, sauf : ${ko.join(', ')} (fiche employé Odoo introuvable)`:'Primes envoyées sur les fiches employés Odoo ✓');return}
   if(t.dataset.ddel){if(!confirm('Supprimer ce défi ?'))return;const {error}=await sb.from('defis').delete().eq('id',t.dataset.ddel);if(error)return toast(errMsg(error));await loadDefis();return render({force:true})}
   const decide=async(tbl,id,st,type)=>{t.disabled=true;const {error}=await sb.from(tbl).update({status:st,decided_by:S.me.id}).eq('id',id);if(error){t.disabled=false;return toast(errMsg(error))}notify({type,id:Number(id)});toast(st==='validee'?'Validé ✓':'Refusé');await(tbl==='leaves'?loadLeaves():loadExp());render({force:true})};
   if(t.dataset.lmode){S.lmode=t.dataset.lmode;return render({force:true})}
@@ -617,7 +626,8 @@ scr.addEventListener('click',async e=>{
 });
 scr.addEventListener('input',e=>{if(['hstart','hend','hpause'].includes(e.target.id))calcHours();
   if(e.target.id==='dca'){const f=$('fdefi');const d=S.defis.find(x=>x.id==f?.dataset.id);const v=parseFloat(String(e.target.value).replace(',','.'));$('dnotebox').hidden=!(d&&v>=0&&v<d.objectif);const pb=$('dprime');if(pb&&d){if(v>=d.objectif){pb.className='dprime on';pb.innerHTML=`🎉 Objectif atteint ! Ta prime : <b>${eur(Math.round(v*PRIME*100)/100)}</b>`}else{pb.className='dprime';pb.innerHTML=v>=0?`Encore ${eur(d.objectif-v)} pour déclencher ta prime de 2 %`:'💶 Prime de 2 % du CA dès que tu atteins l\'objectif'}}}
-  if(e.target.id==='dday'){S.dday=e.target.value;render({force:true})}});
+  if(e.target.id==='dday'){S.dday=e.target.value;render({force:true});caN1()}
+  if(e.target.id==='dplace'){S.dplace=e.target.value;caN1()}});
 scr.addEventListener('change',async e=>{
   if(e.target.id==='hday'){S.hday=e.target.value;S.hplan=null;return render({force:true})}
   const f=e.target.files&&e.target.files[0];if(!f)return;
@@ -673,7 +683,7 @@ scr.addEventListener('submit',async e=>{
     const ex=S.hours.find(x=>x.user_id===S.me.id&&x.day===day);
     const r=ex?await sb.from('hours').update(row).eq('id',ex.id).select().single():await sb.from('hours').insert({...row,day}).select().single();
     if(r.error)throw r.error;await loadHours();render({force:true});
-    if(r.data.ot_min>0){notify({type:'overtime',id:r.data.id});toast('Heures enregistrées ✓ — heures sup envoyées pour validation')}else toast('Heures enregistrées ✓');return}
+    odoo({action:'push_hours',id:r.data.id});if(r.data.ot_min>0){notify({type:'overtime',id:r.data.id});toast('Heures enregistrées ✓ — heures sup envoyées pour validation')}else toast('Heures enregistrées ✓');return}
   if(id==='fabs'){
     const du=$('adu').value,au=$('aau').value;if(!du||!au||au<du){$('aerr2').textContent='Vérifiez les dates.';return}
     let doc=null;if(S.doc){toast('Envoi du document…');doc=`${S.me.id}/${Date.now()}.${S.doc.ext}`;const up=await sb.storage.from('docs').upload(doc,S.doc.blob,{contentType:S.doc.type});if(up.error)throw up.error}
