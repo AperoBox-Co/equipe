@@ -146,6 +146,8 @@ textarea{min-height:70px;resize:vertical}
 .dcard .top2{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.dcard b{display:block}.dcard small{color:var(--mute);font-size:13px}
 .dcard .nt{background:var(--bg);border-radius:10px;padding:8px 10px;font-size:14px}
 .tag.en_cours{background:#e8e4ff;color:#3b2a8a}.tag.reussi{background:#dcf3e7;color:#135f3e}.tag.rate{background:#fbe1dd;color:#8e2418}
+.dprime{border-radius:14px;padding:10px 12px;font-weight:800;background:#262626;color:#ddd;font-size:15px}.dprime.on{background:linear-gradient(90deg,#1f8a4c,#2bb36a);color:#fff}.dprime b{font-family:"Baloo 2";font-size:22px}
+.ptab{width:100%;border-collapse:collapse;background:var(--card);border-radius:16px;overflow:hidden}.ptab td,.ptab th{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);font-size:15px}.ptab th{font-size:13px;color:var(--mute)}.ptab td:last-child,.ptab th:last-child{text-align:right;font-weight:800}
 .quick{display:flex;gap:6px;flex-wrap:wrap}.quick button{border:1.5px solid var(--teal);background:none;border-radius:99px;padding:5px 11px;min-height:36px;font-weight:700;cursor:pointer;font-size:14px}
 </style>
 </head>
@@ -220,7 +222,7 @@ async function sign(paths){const need=[...new Set(paths.filter(p=>p&&!signed[p])
 
 // ---------- état ----------
 const S={me:null,profiles:{},note:null,shifts:[],msgs:[],leaves:[],expenses:[],hours:[],hday:null,hplan:null,doc:null,lmode:'conge',wk:0,editNote:false,photo:null,fphoto:null,addShift:false,defis:[],party:null};
-let tab=(location.hash||'#accueil').slice(1);if(!['accueil','planning','heures','equipe','conges','frais','secu','defis'].includes(tab))tab='accueil';
+let tab=(location.hash||'#accueil').slice(1);if(!['accueil','planning','heures','equipe','conges','frais','secu','defis','primes'].includes(tab))tab='accueil';
 const isResp=()=>S.me&&S.me.role==='responsable';
 const nameOf=id=>S.profiles[id]?.name||'Quelqu\'un';
 const mineShift=s=>s.people.some(p=>first(p)===first(S.me.name));
@@ -286,7 +288,7 @@ function accueil(){
   const note=S.editNote?`<div class="note"><div class="nh"><span>${pin} Note pour toute l'équipe</span></div><form id="fnote"><textarea id="ntxt" aria-label="Texte de la note">${esc(n?.txt)}</textarea><div class="row"><button class="btn sm coral">Publier et prévenir</button><button type="button" class="btn sm ghost" id="ncancel">Annuler</button></div></form></div>`
    :`<div class="note"><div class="nh"><span>${pin} Note de l'équipe</span>${isResp()?'<button class="btn sm ghost" id="nedit">Modifier</button>':''}</div><p>${esc(n?.txt||'Aucune note pour le moment.')}</p>${n?.updated_by?`<small>${esc(nameOf(n.updated_by))} · ${hhmm(n.updated_at)}</small>`:''}</div>`;
   return `<h1 class="hello">Bonjour ${esc(S.me.name)}</h1><p class="sub">${todayD().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})}${isResp()?' · responsable':''}</p>
-  ${pushBox()}${defiCards()}${isResp()?`<button class="secbtn" data-go="defis" style="background:var(--teal)"><span style="font-size:22px">🎯</span><span>Défis des vendeurs<small>${(()=>{const t=iso(todayD());const d=S.defis.filter(x=>x.day===t);return d.length?`${d.length} défi(s) aujourd'hui · ${d.filter(x=>x.status==='reussi').length} réussi(s)`:'Lancer les défis du jour'})()}</small></span></button>`:''}${isResp()?`<button class="secbtn" data-go="secu"><span style="font-size:22px">🔒</span><span>Espace Sécurité<small>Camions et caméras · accès réservé</small></span></button>`:''}${note}
+  ${pushBox()}${defiCards()}${primeBtn()}${isResp()?`<button class="secbtn" data-go="defis" style="background:var(--teal)"><span style="font-size:22px">🎯</span><span>Défis des vendeurs<small>${(()=>{const t=iso(todayD());const d=S.defis.filter(x=>x.day===t);return d.length?`${d.length} défi(s) aujourd'hui · ${d.filter(x=>x.status==='reussi').length} réussi(s)`:'Lancer les défis du jour'})()}</small></span></button>`:''}${isResp()?`<button class="secbtn" data-go="secu"><span style="font-size:22px">🔒</span><span>Espace Sécurité<small>Accès réservé</small></span></button>`:''}${note}
   ${next?`<div class="next"><small>${next.day===t?"Aujourd'hui":'Prochain créneau · '+parse(next.day).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric'})}</small><h2>${esc(next.place)}</h2><p>${esc(next.hours)}</p></div>`:''}
   ${(()=>{const t=iso(todayD());const ss=S.shifts.filter(s=>s.day===t&&mineShift(s));if(!ss.length||S.hours.some(x=>x.user_id===S.me.id&&x.day===t))return'';const e=Math.max(...ss.map(s=>parseH(s.hours)?.end??0));const n=new Date();const now=n.getHours()*60+n.getMinutes();return now>=e-30?'<button class="warn" data-go="heures">⚠️ Attention : n\'oubliez pas de noter vos heures d\'aujourd\'hui</button>':''})()}
   <button class="today" data-go="equipe"><b>${todays.length} lieu${todays.length>1?'x':''}</b>aujourd'hui · ${todays.reduce((a,s)=>a+s.people.length,0)} personne(s) en poste · voir qui est où</button>
@@ -303,11 +305,11 @@ function defiCards(){const t=iso(todayD());
   if(!mine.length)return'';const st=streak(S.me.id);
   const last=S.defis.filter(d=>d.user_id===S.me.id&&d.status!=='en_cours').slice(0,10).reverse();
   return mine.map(d=>{const y=parse(d.day).getFullYear()-1;
-    const body=d.status==='en_cours'?`<form id="fdefi" data-id="${d.id}"><label>Mon CA réel de la journée (€)<input id="dca" inputmode="decimal" placeholder="Ex : 640" required></label>
+    const body=d.status==='en_cours'?`<form id="fdefi" data-id="${d.id}"><label>Mon CA réel de la journée (€)<input id="dca" inputmode="decimal" placeholder="Ex : 640" required></label><div class="dprime" id="dprime">💶 Prime de 2 % du CA dès que tu atteins l'objectif</div>
       <div id="dnotebox" hidden><label>Que s'est-il passé ? <small style="font-weight:600;color:#bbb">(obligatoire si l'objectif n'est pas atteint)</small><textarea id="dnote" maxlength="1000" placeholder="Météo, peu de monde, rupture de stock…"></textarea></label></div>
       <p class="err" id="derr"></p><button class="btn coral full">Valider mon CA</button></form>`
-     :(d.status==='reussi'?`<div class="dres ok"><b>Bravo ! 🎉 ${eur(d.ca_reel)}</b>Objectif dépassé de ${eur(d.ca_reel-d.objectif)}. Merci pour ton super travail !</div>`
-     :`<div class="dres ko"><b>${eur(d.ca_reel)} sur ${eur(d.objectif)}</b>Il manquait ${eur(d.objectif-d.ca_reel)}. Merci pour ton explication, on se rattrape au prochain ! 💪${d.note?`<br><small>« ${esc(d.note)} »</small>`:''}</div>`);
+     :(d.status==='reussi'?`<div class="dres ok"><b>Bravo ! 🎉 ${eur(d.ca_reel)}</b>Objectif dépassé de ${eur(d.ca_reel-d.objectif)}. Merci pour ton super travail !<br>💶 Prime gagnée : <b style="display:inline;font-size:20px">${eur(d.prime||0)}</b></div>`
+     :`<div class="dres ko"><b>${eur(d.ca_reel)} sur ${eur(d.objectif)}</b>Il manquait ${eur(d.objectif-d.ca_reel)} pour déclencher la prime. Merci pour ton explication, on se rattrape au prochain ! 💪${d.note?`<br><small>« ${esc(d.note)} »</small>`:''}</div>`);
     return `<div class="defi"><div class="dh"><span>🎯 ${d.day===t?'Mon défi du jour':'Défi du '+fr(d.day)}</span>${flame(st)}</div><h2>${esc(d.place)}</h2>
      <div class="dnums"><div><small>CA ${y} (même jour)</small><b>${d.ca_n1!=null?eur(d.ca_n1):'—'}</b></div><div class="obj"><small>Objectif du jour</small><b>${eur(d.objectif)}</b></div></div>${body}
      ${last.length?`<div class="dhist" aria-label="Mes derniers défis">${last.map(x=>`<span title="${esc(x.place)} · ${fr(x.day)}">${x.status==='reussi'?'🔥':'·'}</span>`).join('')}</div>`:''}</div>`}).join('');
@@ -328,15 +330,31 @@ function defisView(){
    <p class="err" id="dferr"></p><button class="btn coral full">Envoyer le défi 🎯</button></form>`;
   const byDay={};S.defis.slice(0,120).forEach(d=>(byDay[d.day]=byDay[d.day]||[]).push(d));
   const list=Object.keys(byDay).sort().reverse().slice(0,14).map(k=>`<h3 class="h">${parse(k).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})}</h3><div class="list">${byDay[k].map(d=>`<div class="dcard"><div class="top2"><div><b>${esc(d.place)}</b><small>${esc(nameOf(d.user_id))} · ${d.ca_n1!=null?'N-1 '+eur(d.ca_n1)+' · ':''}objectif ${eur(d.objectif)}</small></div><span class="tag ${d.status}">${DS[d.status]}</span></div>
-     ${d.status!=='en_cours'?`<div><b>CA réel : ${eur(d.ca_reel)}</b> <small>(${d.ca_reel>=d.objectif?'+':''}${eur(d.ca_reel-d.objectif)})</small></div>`:''}${d.note?`<div class="nt">« ${esc(d.note)} »</div>`:''}
+     ${d.status!=='en_cours'?`<div><b>CA réel : ${eur(d.ca_reel)}</b> <small>(${d.ca_reel>=d.objectif?'+':''}${eur(d.ca_reel-d.objectif)})</small>${d.prime>0?` · <b style="display:inline;color:#1f8a4c">prime ${eur(d.prime)}</b>`:''}</div>`:''}${d.note?`<div class="nt">« ${esc(d.note)} »</div>`:''}
      <div class="row" style="justify-content:space-between;align-items:center">${flame(streak(d.user_id))}${d.status==='en_cours'?`<button class="btn sm ghost" data-ddel="${d.id}">Supprimer</button>`:''}</div></div>`).join('')}</div>`).join('');
   const flames=profs.map(p=>({p,n:streak(p.id)})).filter(x=>x.n>=1).sort((a,b)=>b.n-a.n);
   return `<h1 class="hello">Défis des vendeurs</h1><p class="sub">Chaque vendeur ne voit que ses propres défis.</p>
    ${flames.length?`<div class="list" style="margin-bottom:14px">${flames.map(x=>`<div class="item"><div class="ic">${x.n>=2?'🔥':'✓'}</div><div><b>${esc(x.p.name)}</b><small>${x.n} défi(s) réussi(s) d'affilée</small></div><span></span></div>`).join('')}</div>`:''}
    ${form}${list||'<p class="empty" style="margin-top:14px">Aucun défi pour le moment.</p>'}`;
 }
+const PRIME=0.02;
+const MOIS=k=>{const[y,m]=k.split('-').map(Number);const s=new Date(y,m-1,1).toLocaleDateString('fr-FR',{month:'long',year:'numeric'});return s[0].toUpperCase()+s.slice(1)};
+function primesByMonth(list){const o={};list.filter(d=>d.status==='reussi').forEach(d=>{const k=d.day.slice(0,7);o[k]=o[k]||{n:0,t:0,ca:0};o[k].n++;o[k].t+=Number(d.prime||0);o[k].ca+=Number(d.ca_reel||0)});return o}
+function primeBtn(){const mine=S.defis.filter(d=>d.user_id===S.me.id);if(!mine.length&&!isResp())return'';const k=iso(todayD()).slice(0,7);
+  const t=(primesByMonth(isResp()?S.defis:mine)[k]||{t:0}).t;
+  return `<button class="secbtn" data-go="primes" style="background:#1f8a4c"><span style="font-size:22px">💶</span><span>${isResp()?'Primes des vendeurs':'Mes primes'}<small>${eur(t)} ${isResp()?'à verser':'gagnés'} en ${MOIS(k).toLowerCase()}</small></span></button>`}
+function primesView(){const k0=iso(todayD()).slice(0,7);
+  const mine=primesByMonth(S.defis.filter(d=>d.user_id===S.me.id));const keys=Object.keys(mine).sort().reverse();
+  const cur=mine[k0]||{n:0,t:0};const tot=keys.reduce((a,k)=>a+mine[k].t,0);
+  let html=`<h1 class="hello">${isResp()?'Primes':'Mes primes'}</h1><p class="sub">2 % du CA de la journée dès que l'objectif du défi est atteint.</p>`;
+  if(S.defis.some(d=>d.user_id===S.me.id)){html+=`<div class="bal"><div><span>${MOIS(k0)}</span><b>${eur(cur.t)}</b><span>${cur.n} défi(s) réussi(s)</span></div><div><span>Total cumulé</span><b>${eur(tot)}</b><span>depuis le début</span></div></div>
+   ${keys.length?`<table class="ptab"><thead><tr><th>Mois</th><th>Défis réussis</th><th>Prime</th></tr></thead><tbody>${keys.map(k=>`<tr><td>${MOIS(k)}</td><td>${mine[k].n}</td><td>${eur(mine[k].t)}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">Pas encore de prime : atteins ton prochain objectif pour déclencher la première ! 🔥</p>'}
+   <h3 class="h">Détail ${MOIS(k0).toLowerCase()}</h3><div class="list">${S.defis.filter(d=>d.user_id===S.me.id&&d.day.slice(0,7)===k0&&d.status!=='en_cours').map(d=>`<div class="item"><div class="ic">${d.status==='reussi'?'💶':'·'}</div><div><b>${esc(d.place)} · ${fr(d.day)}</b><small>CA ${eur(d.ca_reel)} · objectif ${eur(d.objectif)}</small></div><b>${d.prime>0?eur(d.prime):'—'}</b></div>`).join('')||'<p class="empty">Aucun défi terminé ce mois-ci.</p>'}</div>`}
+  if(isResp()){const all={};S.defis.filter(d=>d.status==='reussi').forEach(d=>{const k=d.day.slice(0,7);(all[k]=all[k]||{})[d.user_id]=(all[k][d.user_id]||0)+Number(d.prime||0)});
+    html+=`<h3 class="h">Primes à verser par vendeur</h3>`+(Object.keys(all).sort().reverse().map(k=>`<p style="font-weight:800;margin:14px 0 6px">${MOIS(k)} · ${eur(Object.values(all[k]).reduce((a,b)=>a+b,0))}</p><table class="ptab"><tbody>${Object.entries(all[k]).sort((a,b)=>b[1]-a[1]).map(([u,t])=>`<tr><td>${esc(nameOf(u))}</td><td>${eur(t)}</td></tr>`).join('')}</tbody></table>`).join('')||'<p class="empty">Aucune prime pour le moment.</p>')}
+  return html}
 function party(){const p=S.party;if(!p)return;const el=document.createElement('div');el.className='party';el.setAttribute('role','dialog');
-  el.innerHTML=`<canvas></canvas><div class="pc">${p.ok?`<div class="bigf">${p.st>=2?'🔥':'🎉'}</div><h2>Bravo !</h2><p>Objectif dépassé de ${eur(p.diff)} !</p>${p.st>=2?`<p>La flamme est allumée : ${p.st} défis réussis d'affilée !</p>`:'<p>Encore un défi réussi et ta flamme s\'allume 🔥</p>'}`:`<div class="bigf" style="animation:none">💪</div><h2 style="color:#fff">Merci !</h2><p>Ton CA est bien enregistré.<br>On se rattrape au prochain défi !</p>`}<button class="btn coral" style="margin-top:8px">Continuer</button></div>`;
+  el.innerHTML=`<canvas></canvas><div class="pc">${p.ok?`<div class="bigf">${p.st>=2?'🔥':'🎉'}</div><h2>Bravo !</h2><p>Objectif dépassé de ${eur(p.diff)} !</p><p style="font-size:24px">💶 Prime : ${eur(p.prime||0)}</p>${p.st>=2?`<p>La flamme est allumée : ${p.st} défis réussis d'affilée !</p>`:'<p>Encore un défi réussi et ta flamme s\'allume 🔥</p>'}`:`<div class="bigf" style="animation:none">💪</div><h2 style="color:#fff">Merci !</h2><p>Ton CA est bien enregistré.<br>On se rattrape au prochain défi !</p>`}<button class="btn coral" style="margin-top:8px">Continuer</button></div>`;
   document.body.appendChild(el);S.party=null;const close=()=>el.remove();el.addEventListener('click',close);
   if(!p.ok||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
   const c=el.querySelector('canvas'),x=c.getContext('2d');c.width=innerWidth;c.height=innerHeight;const col=['#ff6f5e','#0f6e75','#f2c94c','#fff','#ff8a00'];
@@ -462,7 +480,7 @@ function secu(){
     if(k!==day){day=k;html+=`<h3 class="h">${esc(k)}</h3>`}
     const map=e.lat&&e.lng?` · <a href="https://www.google.com/maps?q=${e.lat},${e.lng}" target="_blank" rel="noopener">voir sur la carte</a>`:'';
     html+=`<div class="ev"><span class="t">${pad(d.getHours())}:${pad(d.getMinutes())}</span><span style="font-size:20px">${SK[e.kind]||'ℹ️'}</span><div><b>${esc(e.vehicle||'—')}</b><small>${esc(e.label)}${map}</small></div></div>`}
-  return `<h1 class="hello">🔒 Sécurité</h1><p class="sub">Camions et caméras · visible uniquement par les personnes autorisées</p>
+  return `<h1 class="hello">🔒 Sécurité</h1><p class="sub">Visible uniquement par les personnes autorisées</p>
   ${pushBox()}
   <h3 class="h">En direct</h3><div id="secmap" style="height:280px;border-radius:18px;margin-bottom:8px;background:#e9eef0"></div><div id="seclive">${liveList()}</div>
   <h3 class="h">Historique</h3>
@@ -496,7 +514,7 @@ async function pinKeyPress(k){
   void p;render({force:true});
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){SEC.unlocked=false;SEC.pin=''}});
-const V={accueil,planning,heures,equipe,conges,frais,secu,defis:defisView};
+const V={accueil,planning,heures,equipe,conges,frais,secu,defis:defisView,primes:primesView};
 function badges(){const b=document.querySelectorAll('#tabs button');b.forEach(x=>x.querySelector('.dot')?.remove());
   if(!isResp())return;const l=S.leaves.filter(x=>x.status==='attente'&&x.user_id!==S.me.id).length,e=S.expenses.filter(x=>x.status==='attente'&&x.user_id!==S.me.id).length;
   const put=(t,n)=>{if(!n)return;const el=document.querySelector(`#tabs button[data-t=${t}]`);const d=document.createElement('span');d.className='dot';d.textContent=n;el.appendChild(d)};put('conges',l);put('frais',e);put('heures',S.hours.filter(x=>x.ot_status==='attente'&&x.user_id!==S.me.id).length)}
@@ -598,7 +616,7 @@ scr.addEventListener('click',async e=>{
   if(t.dataset.edel){const {error}=await sb.from('expenses').delete().eq('id',t.dataset.edel);if(error)return toast(errMsg(error));await loadExp();return render({force:true})}
 });
 scr.addEventListener('input',e=>{if(['hstart','hend','hpause'].includes(e.target.id))calcHours();
-  if(e.target.id==='dca'){const f=$('fdefi');const d=S.defis.find(x=>x.id==f?.dataset.id);const v=parseFloat(String(e.target.value).replace(',','.'));$('dnotebox').hidden=!(d&&v>=0&&v<d.objectif)}
+  if(e.target.id==='dca'){const f=$('fdefi');const d=S.defis.find(x=>x.id==f?.dataset.id);const v=parseFloat(String(e.target.value).replace(',','.'));$('dnotebox').hidden=!(d&&v>=0&&v<d.objectif);const pb=$('dprime');if(pb&&d){if(v>=d.objectif){pb.className='dprime on';pb.innerHTML=`🎉 Objectif atteint ! Ta prime : <b>${eur(Math.round(v*PRIME*100)/100)}</b>`}else{pb.className='dprime';pb.innerHTML=v>=0?`Encore ${eur(d.objectif-v)} pour déclencher ta prime de 2 %`:'💶 Prime de 2 % du CA dès que tu atteins l\'objectif'}}}
   if(e.target.id==='dday'){S.dday=e.target.value;render({force:true})}});
 scr.addEventListener('change',async e=>{
   if(e.target.id==='hday'){S.hday=e.target.value;S.hplan=null;return render({force:true})}
@@ -638,7 +656,7 @@ scr.addEventListener('submit',async e=>{
     if(!(ca>=0)){$('derr').textContent='Indiquez votre chiffre d\'affaires.';return}
     const note=($('dnote')?.value||'').trim();if(d&&ca<d.objectif&&note.length<3){$('dnotebox').hidden=false;$('derr').textContent='Objectif non atteint : expliquez en quelques mots ce qui s\'est passé.';$('dnote').focus();return}
     const {data:st,error}=await sb.rpc('finish_defi',{p_id:did,p_ca:ca,p_note:note});if(error)throw error;
-    await loadDefis();notify({type:'defi_done',id:did});S.party={ok:st==='reussi',diff:d?ca-d.objectif:0,st:streak(S.me.id)};render({force:true});party();return}
+    await loadDefis();notify({type:'defi_done',id:did});S.party={ok:st==='reussi',diff:d?ca-d.objectif:0,st:streak(S.me.id),prime:S.defis.find(x=>x.id===did)?.prime};render({force:true});party();return}
   if(id==='fdefis'){const day=$('dday').value,place=$('dplace').value.trim();const ids=[...document.querySelectorAll('input[name=dp]:checked')].map(i=>i.value);
     const n1=$('dn1').value.trim()?parseFloat($('dn1').value.replace(',','.')):null;const obj=parseFloat(String($('dobj').value).replace(',','.'));
     if(!day||!place){$('dferr').textContent='Indiquez la date et le marché.';return}if(!ids.length){$('dferr').textContent='Choisissez au moins un vendeur.';return}
