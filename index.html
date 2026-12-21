@@ -122,6 +122,31 @@ textarea{min-height:70px;resize:vertical}
 .pindots{display:flex;justify-content:center;gap:14px;margin:14px 0}.pindots i{width:16px;height:16px;border-radius:50%;border:2px solid var(--teal)}.pindots i.on{background:var(--teal)}
 .ev{display:flex;gap:10px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line)}.ev b{display:block}.ev small{color:var(--mute)}.ev .t{min-width:48px;font-weight:800}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}.chips button{border:1px solid var(--line);background:var(--bg);border-radius:20px;padding:6px 11px;font-weight:700;cursor:pointer}.chips button[aria-pressed=true]{background:var(--teal);color:#fff;border-color:var(--teal)}
+.defi{background:#111;color:#fff;border-radius:22px;padding:18px;margin-bottom:12px;position:relative;overflow:hidden}
+.defi .dh{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:800;font-size:13px;color:#ffb3a8;text-transform:uppercase;letter-spacing:.04em}
+.defi h2{font-size:26px;margin:4px 0 10px;color:#fff}
+.dnums{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.dnums div{background:#262626;border-radius:16px;padding:10px 12px}.dnums small{display:block;color:#bdb7b1;font-size:12px;font-weight:700}
+.dnums b{font-family:"Baloo 2";font-size:26px;line-height:1.1}.dnums .obj{background:var(--coral);color:#111}.dnums .obj small{color:#4a1d16}
+.defi form{background:#1d1d1d;padding:12px;gap:10px}.defi form label{color:#fff}.defi input,.defi textarea{background:#fff;color:#111;border-color:#333}
+.dres{border-radius:16px;padding:12px 14px;font-weight:700}.dres.ok{background:#dcf3e7;color:#135f3e}.dres.ko{background:#fbe1dd;color:#7d2216}
+.dres b{font-family:"Baloo 2";font-size:22px;display:block;line-height:1.1}
+.flame{display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:4px 11px 4px 7px;font-weight:800;font-size:14px;background:#2a2a2a;color:#9a948f}
+.flame i{font-style:normal;font-size:20px;filter:grayscale(1);opacity:.45;line-height:1}
+.flame.on{background:linear-gradient(90deg,#ff8a00,#ff3d2e);color:#fff}.flame.on i{filter:none;opacity:1;animation:burn 1.2s ease-in-out infinite alternate;display:inline-block;transform-origin:50% 90%}
+.flame.big{font-size:17px;padding:7px 14px 7px 10px}.flame.big i{font-size:30px}
+@keyframes burn{0%{transform:scale(1) rotate(-4deg)}100%{transform:scale(1.18) rotate(4deg)}}
+.dhist{display:flex;gap:5px;flex-wrap:wrap;margin-top:10px}.dhist span{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font-size:14px;background:#262626}
+.party{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:rgba(17,17,17,.82);color:#fff;text-align:center;padding:24px;cursor:pointer}
+.party canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.party .pc{position:relative;display:grid;gap:10px;justify-items:center;animation:pop .5s cubic-bezier(.2,1.4,.4,1)}
+.party h2{font-size:38px;color:var(--coral)}.party p{margin:0;font-size:18px;font-weight:700}.party .bigf{font-size:92px;line-height:1;animation:burn 1s ease-in-out infinite alternate}
+@keyframes pop{0%{transform:scale(.4);opacity:0}100%{transform:none;opacity:1}}
+.dcard{background:var(--card);border-radius:16px;padding:12px 14px;display:grid;gap:6px}
+.dcard .top2{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.dcard b{display:block}.dcard small{color:var(--mute);font-size:13px}
+.dcard .nt{background:var(--bg);border-radius:10px;padding:8px 10px;font-size:14px}
+.tag.en_cours{background:#e8e4ff;color:#3b2a8a}.tag.reussi{background:#dcf3e7;color:#135f3e}.tag.rate{background:#fbe1dd;color:#8e2418}
+.quick{display:flex;gap:6px;flex-wrap:wrap}.quick button{border:1.5px solid var(--teal);background:none;border-radius:99px;padding:5px 11px;min-height:36px;font-weight:700;cursor:pointer;font-size:14px}
 </style>
 </head>
 <body>
@@ -194,8 +219,8 @@ async function sign(paths){const need=[...new Set(paths.filter(p=>p&&!signed[p])
   const {data}=await sb.storage.from('photos').createSignedUrls(need,60*60*12);(data||[]).forEach(d=>{if(d.signedUrl)signed[d.path]=d.signedUrl})}
 
 // ---------- état ----------
-const S={me:null,profiles:{},note:null,shifts:[],msgs:[],leaves:[],expenses:[],hours:[],hday:null,hplan:null,doc:null,lmode:'conge',wk:0,editNote:false,photo:null,fphoto:null,addShift:false};
-let tab=(location.hash||'#accueil').slice(1);if(!['accueil','planning','heures','equipe','conges','frais','secu'].includes(tab))tab='accueil';
+const S={me:null,profiles:{},note:null,shifts:[],msgs:[],leaves:[],expenses:[],hours:[],hday:null,hplan:null,doc:null,lmode:'conge',wk:0,editNote:false,photo:null,fphoto:null,addShift:false,defis:[],party:null};
+let tab=(location.hash||'#accueil').slice(1);if(!['accueil','planning','heures','equipe','conges','frais','secu','defis'].includes(tab))tab='accueil';
 const isResp=()=>S.me&&S.me.role==='responsable';
 const nameOf=id=>S.profiles[id]?.name||'Quelqu\'un';
 const mineShift=s=>s.people.some(p=>first(p)===first(S.me.name));
@@ -240,7 +265,8 @@ async function loadHours(){const {data}=await sb.from('hours').select('*').order
 const signedDocs={};
 async function signDocs(paths){const need=[...new Set(paths.filter(p=>p&&!signedDocs[p]))];if(!need.length)return;
   const {data}=await sb.storage.from('docs').createSignedUrls(need,60*60*12);(data||[]).forEach(d=>{if(d.signedUrl)signedDocs[d.path]=d.signedUrl})}
-async function loadAll(){await Promise.all([loadHours(),loadProfiles(),loadNote(),loadShifts(),loadMsgs(),loadLeaves(),loadExp()])}
+async function loadDefis(){const {data}=await sb.from('defis').select('*').order('day',{ascending:false}).order('id',{ascending:false}).limit(400);S.defis=data||[]}
+async function loadAll(){await Promise.all([loadHours(),loadProfiles(),loadNote(),loadShifts(),loadMsgs(),loadLeaves(),loadExp(),loadDefis()])}
 
 // ---------- vues ----------
 const pin='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 3h6l-1 6 4 4H6l4-4zM12 13v8"/></svg>';
@@ -260,7 +286,7 @@ function accueil(){
   const note=S.editNote?`<div class="note"><div class="nh"><span>${pin} Note pour toute l'équipe</span></div><form id="fnote"><textarea id="ntxt" aria-label="Texte de la note">${esc(n?.txt)}</textarea><div class="row"><button class="btn sm coral">Publier et prévenir</button><button type="button" class="btn sm ghost" id="ncancel">Annuler</button></div></form></div>`
    :`<div class="note"><div class="nh"><span>${pin} Note de l'équipe</span>${isResp()?'<button class="btn sm ghost" id="nedit">Modifier</button>':''}</div><p>${esc(n?.txt||'Aucune note pour le moment.')}</p>${n?.updated_by?`<small>${esc(nameOf(n.updated_by))} · ${hhmm(n.updated_at)}</small>`:''}</div>`;
   return `<h1 class="hello">Bonjour ${esc(S.me.name)}</h1><p class="sub">${todayD().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})}${isResp()?' · responsable':''}</p>
-  ${pushBox()}${isResp()?`<button class="secbtn" data-go="secu"><span style="font-size:22px">🔒</span><span>Espace Sécurité<small>Camions et caméras · accès réservé</small></span></button>`:''}${note}
+  ${pushBox()}${defiCards()}${isResp()?`<button class="secbtn" data-go="defis" style="background:var(--teal)"><span style="font-size:22px">🎯</span><span>Défis des vendeurs<small>${(()=>{const t=iso(todayD());const d=S.defis.filter(x=>x.day===t);return d.length?`${d.length} défi(s) aujourd'hui · ${d.filter(x=>x.status==='reussi').length} réussi(s)`:'Lancer les défis du jour'})()}</small></span></button>`:''}${isResp()?`<button class="secbtn" data-go="secu"><span style="font-size:22px">🔒</span><span>Espace Sécurité<small>Camions et caméras · accès réservé</small></span></button>`:''}${note}
   ${next?`<div class="next"><small>${next.day===t?"Aujourd'hui":'Prochain créneau · '+parse(next.day).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric'})}</small><h2>${esc(next.place)}</h2><p>${esc(next.hours)}</p></div>`:''}
   ${(()=>{const t=iso(todayD());const ss=S.shifts.filter(s=>s.day===t&&mineShift(s));if(!ss.length||S.hours.some(x=>x.user_id===S.me.id&&x.day===t))return'';const e=Math.max(...ss.map(s=>parseH(s.hours)?.end??0));const n=new Date();const now=n.getHours()*60+n.getMinutes();return now>=e-30?'<button class="warn" data-go="heures">⚠️ Attention : n\'oubliez pas de noter vos heures d\'aujourd\'hui</button>':''})()}
   <button class="today" data-go="equipe"><b>${todays.length} lieu${todays.length>1?'x':''}</b>aujourd'hui · ${todays.reduce((a,s)=>a+s.people.length,0)} personne(s) en poste · voir qui est où</button>
@@ -268,6 +294,54 @@ function accueil(){
    <button class="item" data-go="conges" style="border:0;text-align:left;cursor:pointer"><div class="ic">☀</div><div><b>${isResp()?'Congés à valider':'Mes demandes de congé'}</b><small>${pl} en attente</small></div><span>›</span></button>
    <button class="item" data-go="frais" style="border:0;text-align:left;cursor:pointer"><div class="ic">€</div><div><b>${isResp()?'Notes de frais à valider':'Mes notes de frais'}</b><small>${pe} en attente</small></div><span>›</span></button>
   </div>`;
+}
+const DS={en_cours:'En cours',reussi:'Objectif atteint',rate:'Non atteint'};
+function streak(uid){let n=0;for(const d of S.defis.filter(x=>x.user_id===uid&&x.status!=='en_cours').sort((a,b)=>b.day.localeCompare(a.day)||b.id-a.id)){if(d.status!=='reussi')break;n++}return n}
+function flame(n,big){return `<span class="flame${n>=2?' on':''}${big?' big':''}" title="Défis réussis d'affilée"><i>🔥</i>${n>=2?`${n} d'affilée`:(n===1?'1 réussi · encore 1 pour allumer la flamme':'Flamme éteinte')}</span>`}
+function defiCards(){const t=iso(todayD());
+  const mine=S.defis.filter(d=>d.user_id===S.me.id&&(d.day===t||(d.status==='en_cours'&&d.day<t&&d.day>=iso(add(todayD(),-3))))).sort((a,b)=>a.day.localeCompare(b.day));
+  if(!mine.length)return'';const st=streak(S.me.id);
+  const last=S.defis.filter(d=>d.user_id===S.me.id&&d.status!=='en_cours').slice(0,10).reverse();
+  return mine.map(d=>{const y=parse(d.day).getFullYear()-1;
+    const body=d.status==='en_cours'?`<form id="fdefi" data-id="${d.id}"><label>Mon CA réel de la journée (€)<input id="dca" inputmode="decimal" placeholder="Ex : 640" required></label>
+      <div id="dnotebox" hidden><label>Que s'est-il passé ? <small style="font-weight:600;color:#bbb">(obligatoire si l'objectif n'est pas atteint)</small><textarea id="dnote" maxlength="1000" placeholder="Météo, peu de monde, rupture de stock…"></textarea></label></div>
+      <p class="err" id="derr"></p><button class="btn coral full">Valider mon CA</button></form>`
+     :(d.status==='reussi'?`<div class="dres ok"><b>Bravo ! 🎉 ${eur(d.ca_reel)}</b>Objectif dépassé de ${eur(d.ca_reel-d.objectif)}. Merci pour ton super travail !</div>`
+     :`<div class="dres ko"><b>${eur(d.ca_reel)} sur ${eur(d.objectif)}</b>Il manquait ${eur(d.objectif-d.ca_reel)}. Merci pour ton explication, on se rattrape au prochain ! 💪${d.note?`<br><small>« ${esc(d.note)} »</small>`:''}</div>`);
+    return `<div class="defi"><div class="dh"><span>🎯 ${d.day===t?'Mon défi du jour':'Défi du '+fr(d.day)}</span>${flame(st)}</div><h2>${esc(d.place)}</h2>
+     <div class="dnums"><div><small>CA ${y} (même jour)</small><b>${d.ca_n1!=null?eur(d.ca_n1):'—'}</b></div><div class="obj"><small>Objectif du jour</small><b>${eur(d.objectif)}</b></div></div>${body}
+     ${last.length?`<div class="dhist" aria-label="Mes derniers défis">${last.map(x=>`<span title="${esc(x.place)} · ${fr(x.day)}">${x.status==='reussi'?'🔥':'·'}</span>`).join('')}</div>`:''}</div>`}).join('');
+}
+function defisView(){
+  if(!isResp())return '<p class="empty">Espace réservé aux responsables.</p>';
+  const day=S.dday||iso(todayD());const ss=S.shifts.filter(s=>s.day===day&&s.kind==='marche');
+  const profs=Object.values(S.profiles).sort((a,b)=>a.name.localeCompare(b.name));
+  const sel=S.dpeople||[];
+  const form=`<form id="fdefis"><h2 style="font-size:21px">Lancer un défi</h2>
+   <label>Date<input type="date" id="dday" value="${day}" required></label>
+   ${ss.length?`<div><small style="font-weight:700">Marchés prévus ce jour-là (planning) :</small><div class="quick" style="margin-top:6px">${ss.map(s=>`<button type="button" data-dshift="${s.id}">${esc(s.place)}</button>`).join('')}</div></div>`:''}
+   <label>Marché / événement<input id="dplace" list="places2" value="${esc(S.dplace||'')}" placeholder="Marché de Wimereux" required></label>
+   <datalist id="places2">${[...new Set(S.shifts.map(s=>s.place).concat(S.defis.map(d=>d.place)))].map(p=>`<option>${esc(p)}</option>`).join('')}</datalist>
+   <fieldset style="border:0;padding:0;margin:0;display:grid;gap:6px"><legend style="font-weight:700;font-size:14px;margin-bottom:4px">Vendeur(s) qui reçoivent le défi</legend><div class="who">${profs.map(p=>`<label><input type="checkbox" name="dp" value="${p.id}"${sel.includes(p.id)?' checked':''}>${esc(p.name)}</label>`).join('')}</div></fieldset>
+   <div class="two"><label>CA l'an dernier (€)<input id="dn1" inputmode="decimal" placeholder="500"></label><label>Objectif du jour (€)<input id="dobj" inputmode="decimal" placeholder="600" required></label></div>
+   <div class="quick" aria-label="Calculer l'objectif"><button type="button" data-dpct="5">+5 %</button><button type="button" data-dpct="10">+10 %</button><button type="button" data-dpct="20">+20 %</button></div>
+   <p class="err" id="dferr"></p><button class="btn coral full">Envoyer le défi 🎯</button></form>`;
+  const byDay={};S.defis.slice(0,120).forEach(d=>(byDay[d.day]=byDay[d.day]||[]).push(d));
+  const list=Object.keys(byDay).sort().reverse().slice(0,14).map(k=>`<h3 class="h">${parse(k).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})}</h3><div class="list">${byDay[k].map(d=>`<div class="dcard"><div class="top2"><div><b>${esc(d.place)}</b><small>${esc(nameOf(d.user_id))} · ${d.ca_n1!=null?'N-1 '+eur(d.ca_n1)+' · ':''}objectif ${eur(d.objectif)}</small></div><span class="tag ${d.status}">${DS[d.status]}</span></div>
+     ${d.status!=='en_cours'?`<div><b>CA réel : ${eur(d.ca_reel)}</b> <small>(${d.ca_reel>=d.objectif?'+':''}${eur(d.ca_reel-d.objectif)})</small></div>`:''}${d.note?`<div class="nt">« ${esc(d.note)} »</div>`:''}
+     <div class="row" style="justify-content:space-between;align-items:center">${flame(streak(d.user_id))}${d.status==='en_cours'?`<button class="btn sm ghost" data-ddel="${d.id}">Supprimer</button>`:''}</div></div>`).join('')}</div>`).join('');
+  const flames=profs.map(p=>({p,n:streak(p.id)})).filter(x=>x.n>=1).sort((a,b)=>b.n-a.n);
+  return `<h1 class="hello">Défis des vendeurs</h1><p class="sub">Chaque vendeur ne voit que ses propres défis.</p>
+   ${flames.length?`<div class="list" style="margin-bottom:14px">${flames.map(x=>`<div class="item"><div class="ic">${x.n>=2?'🔥':'✓'}</div><div><b>${esc(x.p.name)}</b><small>${x.n} défi(s) réussi(s) d'affilée</small></div><span></span></div>`).join('')}</div>`:''}
+   ${form}${list||'<p class="empty" style="margin-top:14px">Aucun défi pour le moment.</p>'}`;
+}
+function party(){const p=S.party;if(!p)return;const el=document.createElement('div');el.className='party';el.setAttribute('role','dialog');
+  el.innerHTML=`<canvas></canvas><div class="pc">${p.ok?`<div class="bigf">${p.st>=2?'🔥':'🎉'}</div><h2>Bravo !</h2><p>Objectif dépassé de ${eur(p.diff)} !</p>${p.st>=2?`<p>La flamme est allumée : ${p.st} défis réussis d'affilée !</p>`:'<p>Encore un défi réussi et ta flamme s\'allume 🔥</p>'}`:`<div class="bigf" style="animation:none">💪</div><h2 style="color:#fff">Merci !</h2><p>Ton CA est bien enregistré.<br>On se rattrape au prochain défi !</p>`}<button class="btn coral" style="margin-top:8px">Continuer</button></div>`;
+  document.body.appendChild(el);S.party=null;const close=()=>el.remove();el.addEventListener('click',close);
+  if(!p.ok||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const c=el.querySelector('canvas'),x=c.getContext('2d');c.width=innerWidth;c.height=innerHeight;const col=['#ff6f5e','#0f6e75','#f2c94c','#fff','#ff8a00'];
+  const bits=Array.from({length:140},()=>({x:Math.random()*c.width,y:-20-Math.random()*c.height*.6,v:2+Math.random()*4,s:5+Math.random()*7,a:Math.random()*6,w:.05+Math.random()*.1,c:col[Math.random()*col.length|0]}));
+  let f=0;(function tick(){if(!document.body.contains(el)||f++>420)return;x.clearRect(0,0,c.width,c.height);bits.forEach(b=>{b.y+=b.v;b.a+=b.w;b.x+=Math.sin(b.a)*1.5;x.fillStyle=b.c;x.save();x.translate(b.x,b.y);x.rotate(b.a);x.fillRect(-b.s/2,-b.s/4,b.s,b.s/2);x.restore()});requestAnimationFrame(tick)})();
 }
 function planning(){
   const m=add(monday(todayD()),S.wk*7);const t=iso(todayD());
@@ -422,7 +496,7 @@ async function pinKeyPress(k){
   void p;render({force:true});
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){SEC.unlocked=false;SEC.pin=''}});
-const V={accueil,planning,heures,equipe,conges,frais,secu};
+const V={accueil,planning,heures,equipe,conges,frais,secu,defis:defisView};
 function badges(){const b=document.querySelectorAll('#tabs button');b.forEach(x=>x.querySelector('.dot')?.remove());
   if(!isResp())return;const l=S.leaves.filter(x=>x.status==='attente'&&x.user_id!==S.me.id).length,e=S.expenses.filter(x=>x.status==='attente'&&x.user_id!==S.me.id).length;
   const put=(t,n)=>{if(!n)return;const el=document.querySelector(`#tabs button[data-t=${t}]`);const d=document.createElement('span');d.className='dot';d.textContent=n;el.appendChild(d)};put('conges',l);put('frais',e);put('heures',S.hours.filter(x=>x.ot_status==='attente'&&x.user_id!==S.me.id).length)}
@@ -430,7 +504,7 @@ function render(keepScroll){
   if(!S.me)return;
   const sc=$('screen');const y=sc.scrollTop;
   const focus=document.activeElement&&document.activeElement.id;const val=focus&&document.activeElement.value;
-  if(focus&&['mtxt','ntxt','lmotif','edesc','eamt','splace','shours','sother','hjust','hstart','hend','hpause','amotif'].includes(focus)&&!keepScroll?.force)return; // ne pas effacer une saisie en cours
+  if(focus&&['mtxt','ntxt','lmotif','edesc','eamt','splace','shours','sother','hjust','hstart','hend','hpause','amotif','dca','dnote','dplace','dn1','dobj'].includes(focus)&&!keepScroll?.force)return; // ne pas effacer une saisie en cours
   sc.innerHTML=V[tab]();secMap=null;if(tab==='secu')afterSecu();
   if(tab==='heures'){const d=S.hday||iso(todayD());if(S.hplan?.day===d)calcHours();else planFor(d).then(()=>{if(tab==='heures'&&$('hplan')){$('hplan').textContent=S.hplan.text?'Prévu : '+S.hplan.text:'Aucun créneau prévu pour vous ce jour-là.';calcHours()}})}
   document.querySelectorAll('#tabs button').forEach(b=>b.dataset.t===tab?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
@@ -452,6 +526,7 @@ function live(){
    .on('postgres_changes',{event:'*',schema:'public',table:'leaves'},()=>re(loadLeaves,['conges']))
    .on('postgres_changes',{event:'*',schema:'public',table:'expenses'},()=>re(loadExp,['frais']))
    .on('postgres_changes',{event:'*',schema:'public',table:'hours'},()=>re(loadHours,['heures']))
+   .on('postgres_changes',{event:'*',schema:'public',table:'defis'},()=>re(loadDefis,['accueil','defis']))
    .on('postgres_changes',{event:'INSERT',schema:'public',table:'secu_events'},async()=>{if(!S.me?.secu)return;await loadSecu();if(tab==='secu'&&SEC.unlocked)render(true)})
    .subscribe();
 }
@@ -508,6 +583,10 @@ scr.addEventListener('click',async e=>{
   if(t.dataset.inst){t.disabled=true;const s=S.shifts.find(x=>x.id==t.dataset.inst);const {error}=await sb.from('shifts').update({installed:true}).eq('id',t.dataset.inst);if(error){t.disabled=false;return toast(errMsg(error))}
     const {data:m}=await sb.from('messages').insert({txt:`Stand installé : ${s.place} ✓`}).select().single();if(m)notify({type:'message',id:m.id});await Promise.all([loadShifts(),loadMsgs()]);return render({force:true})}
   if(t.dataset.q){const a=$('mtxt');a.value=t.dataset.q;a.focus();return}
+  if(t.dataset.dshift){const s=S.shifts.find(x=>x.id==t.dataset.dshift);if(!s)return;$('dplace').value=s.place;S.dplace=s.place;
+    const ids=Object.values(S.profiles).filter(p=>s.people.some(n=>first(n)===first(p.name))).map(p=>p.id);document.querySelectorAll('input[name=dp]').forEach(i=>i.checked=ids.includes(i.value));return}
+  if(t.dataset.dpct){const n=parseFloat(String($('dn1').value).replace(',','.'));if(!(n>0)){toast('Indiquez d\'abord le CA de l\'an dernier.');$('dn1').focus();return}$('dobj').value=String(Math.round(n*(1+Number(t.dataset.dpct)/100)));return}
+  if(t.dataset.ddel){if(!confirm('Supprimer ce défi ?'))return;const {error}=await sb.from('defis').delete().eq('id',t.dataset.ddel);if(error)return toast(errMsg(error));await loadDefis();return render({force:true})}
   const decide=async(tbl,id,st,type)=>{t.disabled=true;const {error}=await sb.from(tbl).update({status:st,decided_by:S.me.id}).eq('id',id);if(error){t.disabled=false;return toast(errMsg(error))}notify({type,id:Number(id)});toast(st==='validee'?'Validé ✓':'Refusé');await(tbl==='leaves'?loadLeaves():loadExp());render({force:true})};
   if(t.dataset.lmode){S.lmode=t.dataset.lmode;return render({force:true})}
   if(t.dataset.hok||t.dataset.hno){t.disabled=true;const hid=t.dataset.hok||t.dataset.hno;const st=t.dataset.hok?'validee':'refusee';const {error}=await sb.from('hours').update({ot_status:st,decided_by:S.me.id}).eq('id',hid);if(error){t.disabled=false;return toast(errMsg(error))}notify({type:'overtime',id:Number(hid)});toast(st==='validee'?'Validé ✓':'Refusé');await loadHours();return render({force:true})}
@@ -518,7 +597,9 @@ scr.addEventListener('click',async e=>{
   if(t.dataset.ldel){const {error}=await sb.from('leaves').delete().eq('id',t.dataset.ldel);if(error)return toast(errMsg(error));await loadLeaves();return render({force:true})}
   if(t.dataset.edel){const {error}=await sb.from('expenses').delete().eq('id',t.dataset.edel);if(error)return toast(errMsg(error));await loadExp();return render({force:true})}
 });
-scr.addEventListener('input',e=>{if(['hstart','hend','hpause'].includes(e.target.id))calcHours()});
+scr.addEventListener('input',e=>{if(['hstart','hend','hpause'].includes(e.target.id))calcHours();
+  if(e.target.id==='dca'){const f=$('fdefi');const d=S.defis.find(x=>x.id==f?.dataset.id);const v=parseFloat(String(e.target.value).replace(',','.'));$('dnotebox').hidden=!(d&&v>=0&&v<d.objectif)}
+  if(e.target.id==='dday'){S.dday=e.target.value;render({force:true})}});
 scr.addEventListener('change',async e=>{
   if(e.target.id==='hday'){S.hday=e.target.value;S.hplan=null;return render({force:true})}
   const f=e.target.files&&e.target.files[0];if(!f)return;
@@ -553,6 +634,17 @@ scr.addEventListener('submit',async e=>{
     let photo=null;if(S.photo){toast('Envoi de la photo…');photo=await upload(S.photo)}
     const {data:m,error}=await sb.from('messages').insert({txt,photo}).select().single();if(error)throw error;
     S.photo=null;$('mtxt').value='';$('mpend').textContent='';await loadMsgs();render({force:true});notify({type:'message',id:m.id});return}
+  if(id==='fdefi'){const did=Number(e.target.dataset.id);const d=S.defis.find(x=>x.id===did);const ca=parseFloat(String($('dca').value).replace(',','.'));
+    if(!(ca>=0)){$('derr').textContent='Indiquez votre chiffre d\'affaires.';return}
+    const note=($('dnote')?.value||'').trim();if(d&&ca<d.objectif&&note.length<3){$('dnotebox').hidden=false;$('derr').textContent='Objectif non atteint : expliquez en quelques mots ce qui s\'est passé.';$('dnote').focus();return}
+    const {data:st,error}=await sb.rpc('finish_defi',{p_id:did,p_ca:ca,p_note:note});if(error)throw error;
+    await loadDefis();notify({type:'defi_done',id:did});S.party={ok:st==='reussi',diff:d?ca-d.objectif:0,st:streak(S.me.id)};render({force:true});party();return}
+  if(id==='fdefis'){const day=$('dday').value,place=$('dplace').value.trim();const ids=[...document.querySelectorAll('input[name=dp]:checked')].map(i=>i.value);
+    const n1=$('dn1').value.trim()?parseFloat($('dn1').value.replace(',','.')):null;const obj=parseFloat(String($('dobj').value).replace(',','.'));
+    if(!day||!place){$('dferr').textContent='Indiquez la date et le marché.';return}if(!ids.length){$('dferr').textContent='Choisissez au moins un vendeur.';return}
+    if(!(obj>0)){$('dferr').textContent='Indiquez l\'objectif du jour.';return}if(n1!==null&&!(n1>=0)){$('dferr').textContent='Le CA de l\'an dernier n\'est pas un montant valide.';return}
+    const {data:rows,error}=await sb.from('defis').insert(ids.map(u=>({day,place,user_id:u,ca_n1:n1,objectif:obj}))).select();if(error)throw error;
+    await Promise.all(rows.map(x=>notify({type:'defi',id:x.id})));S.dplace='';S.dday=day;await loadDefis();render({force:true});toast(`Défi envoyé à ${rows.length} vendeur(s) ✓`);return}
   if(id==='fhours'){
     const day=$('hday').value,start_t=$('hstart').value,end_t=$('hend').value,pause_min=Number($('hpause').value||0);
     if(!day||!start_t||!end_t||tmin(end_t)<=tmin(start_t)){$('herr').textContent='Vérifiez vos heures (le départ doit être après l\'arrivée).';return}
