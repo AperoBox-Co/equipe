@@ -148,6 +148,7 @@ textarea{min-height:70px;resize:vertical}
 .tag.en_cours{background:#e8e4ff;color:#3b2a8a}.tag.reussi{background:#dcf3e7;color:#135f3e}.tag.rate{background:#fbe1dd;color:#8e2418}
 .dprime{border-radius:14px;padding:10px 12px;font-weight:800;background:#262626;color:#ddd;font-size:15px}.dprime.on{background:linear-gradient(90deg,#1f8a4c,#2bb36a);color:#fff}.dprime b{font-family:"Baloo 2";font-size:22px}
 .ptab{width:100%;border-collapse:collapse;background:var(--card);border-radius:16px;overflow:hidden}.ptab td,.ptab th{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);font-size:15px}.ptab th{font-size:13px;color:var(--mute)}.ptab td:last-child,.ptab th:last-child{text-align:right;font-weight:800}
+.cabox{background:#eef7f2;border-radius:16px;padding:12px;display:grid;gap:6px}.cabox small{color:var(--mute);font-size:13px}
 .quick{display:flex;gap:6px;flex-wrap:wrap}.quick button{border:1.5px solid var(--teal);background:none;border-radius:99px;padding:5px 11px;min-height:36px;font-weight:700;cursor:pointer;font-size:14px}
 </style>
 </head>
@@ -401,7 +402,13 @@ const tmin=s=>{if(!s)return null;const[a,b]=s.split(':').map(Number);return a*60
 const OTS={attente:'À valider',validee:'Validées',refusee:'Refusées'};
 async function planFor(day){let ss=S.shifts.filter(s=>s.day===day);if(!S.shifts.some(s=>s.day===day)){const {data}=await sb.from('shifts').select('*').eq('day',day);ss=data||[]}
   const mine=ss.filter(mineShift);const parsed=mine.map(s=>parseH(s.hours)).filter(Boolean);
-  S.hplan={day,text:mine.map(s=>`${s.place} (${s.hours})`).join(' + '),min:parsed.length?parsed.reduce((a,p)=>a+p.dur,0):null}}
+  const mk=mine.filter(s=>s.kind!=='depot');
+  S.hplan={day,text:mine.map(s=>`${s.place} (${s.hours})`).join(' + '),min:parsed.length?parsed.reduce((a,p)=>a+p.dur,0):null,place:mine.map(s=>s.place).join(' + '),market:mk.length>0}}
+function caBox(day){const ex=S.hours.find(x=>x.user_id===S.me.id&&x.day===day);const pl=S.hplan&&S.hplan.day===day?S.hplan:null;
+  const df=S.defis.find(d=>d.user_id===S.me.id&&d.day===day);if(!(pl?.market||df||ex?.ca!=null))return '';
+  const v=ex?.ca!=null?String(ex.ca).replace('.',','):(df?.ca_reel!=null?String(df.ca_reel).replace('.',','):'');
+  return `<div class="cabox"><label>💶 CA du jour sur le marché (€)<input id="hca" inputmode="decimal" placeholder="Ex : 640" value="${v}" ${df&&df.status!=='en_cours'?'disabled':''}></label>
+   ${df?(df.status==='en_cours'?`<small>🎯 Défi du jour : objectif <b>${eur(df.objectif)}</b> — ton CA validera aussi ton défi.</small><div id="hcanw" hidden><label>Objectif non atteint : que s'est-il passé ?<textarea id="hcanote" maxlength="1000" placeholder="Météo, peu de monde, rupture de stock…"></textarea></label></div>`:`<small>CA déjà enregistré avec ton défi (${DS[df.status].toLowerCase()}).</small>`):'<small>Le CA total encaissé (CB + espèces).</small>'}</div>`}
 function calcHours(){const a=tmin($('hstart')?.value),b=tmin($('hend')?.value),p=Number($('hpause')?.value||0);const box=$('hcalc');if(!box)return 0;
   if(a==null||b==null||b<=a){box.innerHTML='Indiquez l\'heure d\'arrivée et de départ.';$('hjw').hidden=true;return 0}
   const w=Math.max(0,b-a-p),pl=S.hplan?.min;const ot=(pl!=null&&w-pl>10)?w-pl:0;
@@ -412,16 +419,16 @@ function heures(){
   const locked=ex&&['validee','refusee'].includes(ex.ot_status);
   const mine=S.hours.filter(x=>x.user_id===S.me.id),others=S.hours.filter(x=>x.user_id!==S.me.id);
   const tm=s=>String(s).slice(0,5).replace(':','h');
-  const row=(x,dec)=>`<div class="item"><div class="ic">${parse(x.day).getDate()}/${parse(x.day).getMonth()+1}</div><div><b>${dec?esc(nameOf(x.user_id))+' · ':''}${tm(x.start_t)} → ${tm(x.end_t)} · ${hm(x.worked_min)}</b><small>${x.pause_min?'pause '+x.pause_min+' min · ':''}${x.ot_min?`<b style="display:inline;color:#c2402f">+${hm(x.ot_min)} sup</b> · ${esc(x.justification)}`:'pas d\'heure sup'}</small></div>${dec&&x.ot_status==='attente'?`<div class="row"><button class="btn sm teal" data-hok="${x.id}">Valider</button><button class="btn sm ghost" data-hno="${x.id}">Refuser</button></div>`:(x.ot_min?`<span class="tag ${x.ot_status}">${OTS[x.ot_status]}</span>`:'')}</div>`;
+  const row=(x,dec)=>`<div class="item"><div class="ic">${parse(x.day).getDate()}/${parse(x.day).getMonth()+1}</div><div><b>${dec?esc(nameOf(x.user_id))+' · ':''}${tm(x.start_t)} → ${tm(x.end_t)} · ${hm(x.worked_min)}</b><small>${x.place?'📍 '+esc(x.place)+' · ':''}${x.ca!=null?'<b style="display:inline;color:#1f8a4c">CA '+eur(x.ca)+'</b> · ':''}${x.pause_min?'pause '+x.pause_min+' min · ':''}${x.ot_min?`<b style="display:inline;color:#c2402f">+${hm(x.ot_min)} sup</b> · ${esc(x.justification)}`:'pas d\'heure sup'}</small></div>${dec&&x.ot_status==='attente'?`<div class="row"><button class="btn sm teal" data-hok="${x.id}">Valider</button><button class="btn sm ghost" data-hno="${x.id}">Refuser</button></div>`:(x.ot_min?`<span class="tag ${x.ot_status}">${OTS[x.ot_status]}</span>`:'')}</div>`;
   const pl=S.hplan&&S.hplan.day===day?S.hplan:null;
   return `${isResp()?`<h1 class="hello">Heures sup à valider</h1><p class="sub">Le salarié reçoit une notification à chaque décision.</p><div class="list">${others.filter(x=>x.ot_status==='attente').map(x=>row(x,true)).join('')||'<p class="empty">Rien à valider.</p>'}</div>
    <h3 class="h">Heures de l'équipe</h3><div class="list">${others.filter(x=>x.ot_status!=='attente').slice(0,30).map(x=>row(x,true)).join('')||'<p class="empty">Aucune heure notée pour l\'instant.</p>'}</div><h3 class="h">Mes heures</h3>`:''}
   <form id="fhours"><h2 style="font-size:21px">${ex?'Mes heures (déjà notées)':'Noter mes heures'}</h2>
   <label>Jour<input type="date" id="hday" value="${day}" max="${iso(todayD())}"></label>
-  <div class="plan" id="hplan">${pl?(pl.text?`Prévu : ${esc(pl.text)}`:'Aucun créneau prévu pour vous ce jour-là.'):'Recherche du créneau prévu…'}</div>
+  <div class="plan" id="hplan">${pl?(pl.text?`📍 Lieu prévu : <b>${esc(pl.text)}</b>`:'Aucun créneau prévu pour vous ce jour-là.'):'Recherche du créneau prévu…'}</div>
   <div class="two"><label>Arrivée<input type="time" id="hstart" value="${ex?String(ex.start_t).slice(0,5):''}" required ${locked?'disabled':''}></label><label>Départ<input type="time" id="hend" value="${ex?String(ex.end_t).slice(0,5):''}" required ${locked?'disabled':''}></label></div>
   <label>Pause (minutes)<input type="number" id="hpause" min="0" max="600" step="5" value="${ex?ex.pause_min:0}" inputmode="numeric" ${locked?'disabled':''}></label>
-  <div class="calc" id="hcalc"></div>
+  <div class="calc" id="hcalc"></div>${caBox(day)}
   <div class="just" id="hjw" hidden><label>Pourquoi ces heures supplémentaires ? (obligatoire)<textarea id="hjust" maxlength="1000" placeholder="Ex. : rangement du stand plus long, client en retard pour une commande…">${ex?esc(ex.justification):''}</textarea></label><small>Votre responsable devra valider ces heures.</small></div>
   <p class="err" id="herr"></p>${locked?'<p class="fine">Ces heures ont déjà été traitées par votre responsable.</p>':`<button class="btn coral full">${ex?'Modifier mes heures':'Enregistrer mes heures'}</button>`}</form>
   <h3 class="h">Mes dernières journées</h3><div class="list">${mine.slice(0,20).map(x=>row(x,false)).join('')||'<p class="empty">Aucune journée notée.</p>'}</div>`;
@@ -528,9 +535,9 @@ function render(keepScroll){
   if(!S.me)return;
   const sc=$('screen');const y=sc.scrollTop;
   const focus=document.activeElement&&document.activeElement.id;const val=focus&&document.activeElement.value;
-  if(focus&&['mtxt','ntxt','lmotif','edesc','eamt','splace','shours','sother','hjust','hstart','hend','hpause','amotif','dca','dnote','dplace','dn1','dobj'].includes(focus)&&!keepScroll?.force)return; // ne pas effacer une saisie en cours
+  if(focus&&['mtxt','ntxt','lmotif','edesc','eamt','splace','shours','sother','hjust','hstart','hend','hpause','amotif','hca','hcanote','dca','dnote','dplace','dn1','dobj'].includes(focus)&&!keepScroll?.force)return; // ne pas effacer une saisie en cours
   sc.innerHTML=V[tab]();secMap=null;if(tab==='secu')afterSecu();
-  if(tab==='heures'){const d=S.hday||iso(todayD());if(S.hplan?.day===d)calcHours();else planFor(d).then(()=>{if(tab==='heures'&&$('hplan')){$('hplan').textContent=S.hplan.text?'Prévu : '+S.hplan.text:'Aucun créneau prévu pour vous ce jour-là.';calcHours()}})}
+  if(tab==='heures'){const d=S.hday||iso(todayD());if(S.hplan?.day===d)calcHours();else planFor(d).then(()=>{if(tab==='heures'&&$('hplan')){$('hplan').innerHTML=S.hplan.text?'📍 Lieu prévu : <b>'+esc(S.hplan.text)+'</b>':'Aucun créneau prévu pour vous ce jour-là.';if(!$('hca')){const c=caBox(d);if(c)$('hcalc').insertAdjacentHTML('afterend',c)}calcHours()}})}
   document.querySelectorAll('#tabs button').forEach(b=>b.dataset.t===tab?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
   $('who').textContent=(isResp()?'Responsable · ':'')+S.me.name;badges();
   if(keepScroll)sc.scrollTop=y;
@@ -625,6 +632,7 @@ scr.addEventListener('click',async e=>{
   if(t.dataset.edel){const {error}=await sb.from('expenses').delete().eq('id',t.dataset.edel);if(error)return toast(errMsg(error));await loadExp();return render({force:true})}
 });
 scr.addEventListener('input',e=>{if(['hstart','hend','hpause'].includes(e.target.id))calcHours();
+  if(e.target.id==='hca'){const d=S.defis.find(x=>x.user_id===S.me.id&&x.day===$('hday')?.value&&x.status==='en_cours');const v=parseFloat(String(e.target.value).replace(',','.'));if(d&&$('hcanw'))$('hcanw').hidden=!(v>=0&&v<d.objectif)}
   if(e.target.id==='dca'){const f=$('fdefi');const d=S.defis.find(x=>x.id==f?.dataset.id);const v=parseFloat(String(e.target.value).replace(',','.'));$('dnotebox').hidden=!(d&&v>=0&&v<d.objectif);const pb=$('dprime');if(pb&&d){if(v>=d.objectif){pb.className='dprime on';pb.innerHTML=`🎉 Objectif atteint ! Ta prime : <b>${eur(Math.round(v*PRIME*100)/100)}</b>`}else{pb.className='dprime';pb.innerHTML=v>=0?`Encore ${eur(d.objectif-v)} pour déclencher ta prime de 2 %`:'💶 Prime de 2 % du CA dès que tu atteins l\'objectif'}}}
   if(e.target.id==='dday'){S.dday=e.target.value;render({force:true});caN1()}
   if(e.target.id==='dplace'){S.dplace=e.target.value;caN1()}});
@@ -679,11 +687,16 @@ scr.addEventListener('submit',async e=>{
     if(S.hplan?.day!==day)await planFor(day);
     const ot=calcHours();const justification=($('hjust')?.value||'').trim();
     if(ot&&justification.length<3){$('herr').textContent='Merci d\'expliquer vos heures supplémentaires.';$('hjust').focus();return}
-    const row={start_t,end_t,pause_min,planned:S.hplan?.text||'',planned_min:S.hplan?.min??null,justification:ot?justification:''};
+    const caS=$('hca')&&!$('hca').disabled?$('hca').value.trim():'';const ca=caS?parseFloat(caS.replace(/\s/g,'').replace(',','.')):null;
+    if(caS&&!(ca>=0)){$('herr').textContent='Le CA du jour n\'est pas un montant valide.';$('hca').focus();return}
+    const dfo=S.defis.find(d=>d.user_id===S.me.id&&d.day===day&&d.status==='en_cours');const canote=($('hcanote')?.value||'').trim();
+    if(dfo&&ca!=null&&ca<dfo.objectif&&canote.length<3){$('hcanw').hidden=false;$('herr').textContent='Objectif du défi non atteint : expliquez en quelques mots ce qui s\'est passé.';$('hcanote').focus();return}
+    const row={start_t,end_t,pause_min,planned:S.hplan?.text||'',planned_min:S.hplan?.min??null,justification:ot?justification:'',place:S.hplan?.place||'',...(caS||!$('hca')?{}:{}),...(ca!=null?{ca}:{})};
     const ex=S.hours.find(x=>x.user_id===S.me.id&&x.day===day);
     const r=ex?await sb.from('hours').update(row).eq('id',ex.id).select().single():await sb.from('hours').insert({...row,day}).select().single();
     if(r.error)throw r.error;await loadHours();render({force:true});
-    odoo({action:'push_hours',id:r.data.id});if(r.data.ot_min>0){notify({type:'overtime',id:r.data.id});toast('Heures enregistrées ✓ — heures sup envoyées pour validation')}else toast('Heures enregistrées ✓');return}
+    odoo({action:'push_hours',id:r.data.id});
+    if(dfo&&ca!=null){const fd=await sb.rpc('finish_defi',{p_id:dfo.id,p_ca:ca,p_note:canote});if(!fd.error){await loadDefis();notify({type:'defi_done',id:dfo.id});S.party={ok:fd.data==='reussi',diff:ca-dfo.objectif,st:streak(S.me.id),prime:S.defis.find(x=>x.id===dfo.id)?.prime};setTimeout(party,300)}}if(r.data.ot_min>0){notify({type:'overtime',id:r.data.id});toast('Heures enregistrées ✓ — heures sup envoyées pour validation')}else toast('Heures enregistrées ✓');return}
   if(id==='fabs'){
     const du=$('adu').value,au=$('aau').value;if(!du||!au||au<du){$('aerr2').textContent='Vérifiez les dates.';return}
     let doc=null;if(S.doc){toast('Envoi du document…');doc=`${S.me.id}/${Date.now()}.${S.doc.ext}`;const up=await sb.storage.from('docs').upload(doc,S.doc.blob,{contentType:S.doc.type});if(up.error)throw up.error}
