@@ -148,6 +148,8 @@ textarea{min-height:70px;resize:vertical}
 .tag.en_cours{background:#e8e4ff;color:#3b2a8a}.tag.reussi{background:#dcf3e7;color:#135f3e}.tag.rate{background:#fbe1dd;color:#8e2418}
 .dprime{border-radius:14px;padding:10px 12px;font-weight:800;background:#262626;color:#ddd;font-size:15px}.dprime.on{background:linear-gradient(90deg,#1f8a4c,#2bb36a);color:#fff}.dprime b{font-family:"Baloo 2";font-size:22px}
 .ptab{width:100%;border-collapse:collapse;background:var(--card);border-radius:16px;overflow:hidden}.ptab td,.ptab th{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);font-size:15px}.ptab th{font-size:13px;color:var(--mute)}.ptab td:last-child,.ptab th:last-child{text-align:right;font-weight:800}
+.kmbox{background:#eef7f2;border-radius:16px;padding:12px;display:grid;gap:8px}.kmres{background:#fff;border-radius:12px;padding:10px 12px;margin:0;line-height:1.5}.kmres a{color:var(--teal);font-weight:800}.kmnote{color:var(--mute);font-size:12px}
+.chk{display:flex;align-items:center;gap:10px;font-weight:800}.chk input{width:22px;height:22px;margin:0;flex:none}
 .cabox{background:#eef7f2;border-radius:16px;padding:12px;display:grid;gap:6px}.cabox small{color:var(--mute);font-size:13px}
 .quick{display:flex;gap:6px;flex-wrap:wrap}.quick button{border:1.5px solid var(--teal);background:none;border-radius:99px;padding:5px 11px;min-height:36px;font-weight:700;cursor:pointer;font-size:14px}
 </style>
@@ -345,6 +347,23 @@ function defisView(){
    ${form}${list||'<p class="empty" style="margin-top:14px">Aucun défi pour le moment.</p>'}`;
 }
 const PRIME=0.02;
+const DEPOT='20 Rue de la Motte, 62250 Marquise',KM_CAT='Frais kilométriques',IK={4:0.606,5:0.636,6:0.665}; // barème kilométrique fiscal 2026, voitures, jusqu'à 5 000 km/an
+function kmS(){return S.km||(S.km={orig:DEPOT,dest:'',ar:true,cv:localStorage.getItem('ab_cv')||'',km:''})}
+function kmTxt(){const K=kmS();const km=parseFloat(String(K.km).replace(',','.'));const r=IK[K.cv];
+  const map=K.dest.trim()?`<br><a href="https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(K.orig||DEPOT)}&destination=${encodeURIComponent(K.dest)}&travelmode=driving" target="_blank" rel="noopener">🗺️ Voir le trajet sur Google Maps</a>`:'';
+  if(!(km>0))return (K.dest.trim()?'Distance pas encore calculée.':'Saisissez l\'adresse d\'arrivée : les kilomètres se calculent tout seuls.')+map;
+  if(!r)return `${String(km).replace('.',',')} km${K.ar?' (aller-retour)':''} — choisissez la puissance fiscale du véhicule.`+map;
+  return `${String(km).replace('.',',')} km${K.ar?' (aller-retour)':''} × ${String(r).replace('.',',')} € = <b>${eur(Math.round(km*r*100)/100)}</b>`+map}
+function upKm(){if($('ekmres'))$('ekmres').innerHTML=kmTxt()}
+let kmSeq=0,kmSug=0;
+async function geo(q){const j=await (await fetch('https://data.geopf.fr/geocodage/search?limit=1&q='+encodeURIComponent(q))).json();const f=j.features&&j.features[0];if(!f)throw new Error('Adresse introuvable : '+q);return f}
+async function calcKm(){const K=kmS();const seq=++kmSeq;if(K.dest.trim().length<3)return;if($('ekmres'))$('ekmres').innerHTML='⏳ Calcul de la distance…';
+  try{const [a,b]=await Promise.all([geo(K.orig||DEPOT),geo(K.dest)]);
+    const r=await (await fetch(`https://router.project-osrm.org/route/v1/driving/${a.geometry.coordinates.join(',')};${b.geometry.coordinates.join(',')}?overview=false`)).json();
+    if(seq!==kmSeq)return;if(!r.routes||!r.routes[0])throw new Error('Itinéraire introuvable');
+    K.one=Math.round(r.routes[0].distance/100)/10;K.km=String(Math.round(K.one*(K.ar?2:1)*10)/10);if($('ekmv'))$('ekmv').value=K.km;upKm()}
+  catch(err){if(seq===kmSeq&&$('ekmres'))$('ekmres').innerHTML='⚠️ '+esc(err.message||'Distance non calculée')+'. Vous pouvez saisir les kilomètres à la main.'}}
+async function sugAddr(q){const s=++kmSug;if(q.trim().length<4)return;try{const j=await (await fetch('https://data.geopf.fr/geocodage/search?limit=5&autocomplete=1&q='+encodeURIComponent(q))).json();if(s!==kmSug||!$('addrs'))return;$('addrs').innerHTML=(j.features||[]).map(f=>`<option value="${esc(f.properties.label)}">`).join('')}catch(_){}}
 const MOIS=k=>{const[y,m]=k.split('-').map(Number);const s=new Date(y,m-1,1).toLocaleDateString('fr-FR',{month:'long',year:'numeric'});return s[0].toUpperCase()+s.slice(1)};
 function primesByMonth(list){const o={};list.filter(d=>d.status==='reussi').forEach(d=>{const k=d.day.slice(0,7);o[k]=o[k]||{n:0,t:0,ca:0};o[k].n++;o[k].t+=Number(d.prime||0);o[k].ca+=Number(d.ca_reel||0)});return o}
 function primeBtn(){const mine=S.defis.filter(d=>d.user_id===S.me.id);if(!mine.length&&!isResp())return'';const k=iso(todayD()).slice(0,7);
@@ -455,16 +474,23 @@ function conges(){
 }
 function frais(){
   const mine=S.expenses.filter(e=>e.user_id===S.me.id),others=S.expenses.filter(e=>e.user_id!==S.me.id);
-  const ei=(e,dec)=>`<div class="item"><div class="ic">${esc(e.cat.slice(0,3))}</div><div><b>${dec?esc(nameOf(e.user_id))+' · ':''}${eur(e.amount)}</b><small>${fr(e.day)} · ${esc(e.cat)}${e.descr?' · '+esc(e.descr):''}${e.photo&&signed[e.photo]?` · <a href="${esc(signed[e.photo])}" target="_blank" rel="noopener">voir le ticket</a>`:''}</small></div>${dec&&e.status==='attente'?`<div class="row"><button class="btn sm teal" data-eok="${e.id}">Valider</button><button class="btn sm ghost" data-eno="${e.id}">Refuser</button></div>`:(!dec&&e.status==='attente'?`<div class="row">${tag(e.status)}<button class="x" data-edel="${e.id}" aria-label="Annuler la note">×</button></div>`:tag(e.status))}</div>`;
+  const ei=(e,dec)=>`<div class="item"><div class="ic">${e.km!=null?'🚗':esc(e.cat.slice(0,3))}</div><div><b>${dec?esc(nameOf(e.user_id))+' · ':''}${eur(e.amount)}</b><small>${fr(e.day)} · ${esc(e.cat)}${e.km!=null?' · '+String(e.km).replace('.',',')+' km'+(e.ar?' A/R':'')+' · '+e.cv+' CV'+(e.dest?' → '+esc(e.dest):''):''}${e.descr?' · '+esc(e.descr):''}${e.photo&&signed[e.photo]?` · <a href="${esc(signed[e.photo])}" target="_blank" rel="noopener">voir le ticket</a>`:''}</small></div>${dec&&e.status==='attente'?`<div class="row"><button class="btn sm teal" data-eok="${e.id}">Valider</button><button class="btn sm ghost" data-eno="${e.id}">Refuser</button></div>`:(!dec&&e.status==='attente'?`<div class="row">${tag(e.status)}<button class="x" data-edel="${e.id}" aria-label="Annuler la note">×</button></div>`:tag(e.status))}</div>`;
   const mo=iso(todayD()).slice(0,7);const tot=mine.filter(e=>e.status!=='refusee'&&e.day.startsWith(mo)).reduce((a,e)=>a+Number(e.amount),0);
   return `${isResp()?`<h1 class="hello">À valider</h1><p class="sub">Notes de frais de l'équipe.</p><div class="list">${others.filter(e=>e.status==='attente').map(e=>ei(e,true)).join('')||'<p class="empty">Aucune note en attente.</p>'}</div>
    <h3 class="h">Historique de l'équipe</h3><div class="list">${others.filter(e=>e.status!=='attente').slice(0,20).map(e=>ei(e,true)).join('')||'<p class="empty">Rien pour l\'instant.</p>'}</div><h3 class="h">Mes frais</h3>`:''}
   <div class="bal"><div><b>${eur(tot)}</b><span>ce mois-ci</span></div><div><b>${mine.filter(e=>e.status==='attente').length}</b><span>en attente</span></div></div>
   <form id="fexp"><h2 style="font-size:21px">Nouvelle note de frais</h2>
-  <label class="photo">📷 Prendre en photo le ticket<input type="file" accept="image/*" capture="environment" id="ephoto"><span id="epv">${S.fphoto?'<br>Photo prête ✓':''}</span></label>
-  <div class="two"><label>Date<input type="date" id="eday" value="${iso(todayD())}" required></label><label>Montant (€)<input type="number" inputmode="decimal" step="0.01" min="0.01" id="eamt" required></label></div>
-  <label>Catégorie<select id="ecat"><option>Carburant</option><option>Repas</option><option>Péage / parking</option><option>Fournitures stand</option><option>Autre</option></select></label>
-  <label>Description<input id="edesc" maxlength="200" placeholder="Ex. : gasoil marché de Wimereux" required></label>
+  <label>Catégorie<select id="ecat">${['Carburant','Repas','Péage / parking','Fournitures stand',KM_CAT,'Autre'].map(c=>`<option${c===(S.ecat||'Carburant')?' selected':''}>${c}</option>`).join('')}</select></label>
+  ${S.ecat===KM_CAT?(()=>{const K=kmS();return `<div class="kmbox">
+   <label>Date du trajet<input type="date" id="eday" value="${S.eday||iso(todayD())}" required></label>
+   <label>Départ<input id="eorig" maxlength="200" value="${esc(K.orig)}"></label>
+   <label>Arrivée<input id="edest" list="addrs" autocomplete="off" maxlength="200" value="${esc(K.dest)}" placeholder="Ex. : Place du marché, Wimereux"></label><datalist id="addrs"></datalist>
+   <label class="chk"><input type="checkbox" id="ear"${K.ar?' checked':''}> Aller-retour</label>
+   <div class="two"><label>Puissance fiscale<select id="ecv"><option value="">Choisir…</option>${[4,5,6].map(c=>`<option value="${c}"${String(K.cv)===String(c)?' selected':''}>${c} CV</option>`).join('')}</select></label><label>Kilomètres<input type="number" inputmode="decimal" step="0.1" min="0.1" id="ekmv" value="${esc(K.km)}"></label></div>
+   <p class="kmres" id="ekmres">${kmTxt()}</p><small class="kmnote">Barème kilométrique fiscal 2026. Distance calculée par la route, modifiable si besoin.</small></div>`})()
+  :`<label class="photo">📷 Prendre en photo le ticket<input type="file" accept="image/*" capture="environment" id="ephoto"><span id="epv">${S.fphoto?'<br>Photo prête ✓':''}</span></label>
+  <div class="two"><label>Date<input type="date" id="eday" value="${S.eday||iso(todayD())}" required></label><label>Montant (€)<input type="number" inputmode="decimal" step="0.01" min="0.01" id="eamt" required></label></div>`}
+  <label>Description${S.ecat===KM_CAT?' (facultatif)':''}<input id="edesc" maxlength="200" placeholder="${S.ecat===KM_CAT?'Ex. : marché de Wimereux':'Ex. : gasoil marché de Wimereux'}"${S.ecat===KM_CAT?'':' required'}></label>
   <p class="err" id="eerr"></p><button class="btn coral full" id="esend">Envoyer la note</button></form>
   <h3 class="h">Mes notes</h3><div class="list">${mine.map(e=>ei(e,false)).join('')||'<p class="empty">Aucune note.</p>'}</div>`;
 }
@@ -535,7 +561,7 @@ function render(keepScroll){
   if(!S.me)return;
   const sc=$('screen');const y=sc.scrollTop;
   const focus=document.activeElement&&document.activeElement.id;const val=focus&&document.activeElement.value;
-  if(focus&&['mtxt','ntxt','lmotif','edesc','eamt','splace','shours','sother','hjust','hstart','hend','hpause','amotif','hca','hcanote','dca','dnote','dplace','dn1','dobj'].includes(focus)&&!keepScroll?.force)return; // ne pas effacer une saisie en cours
+  if(focus&&['mtxt','ntxt','lmotif','edesc','eamt','edest','eorig','ekmv','splace','shours','sother','hjust','hstart','hend','hpause','amotif','hca','hcanote','dca','dnote','dplace','dn1','dobj'].includes(focus)&&!keepScroll?.force)return; // ne pas effacer une saisie en cours
   sc.innerHTML=V[tab]();secMap=null;if(tab==='secu')afterSecu();
   if(tab==='heures'){const d=S.hday||iso(todayD());if(S.hplan?.day===d)calcHours();else planFor(d).then(()=>{if(tab==='heures'&&$('hplan')){$('hplan').innerHTML=S.hplan.text?'📍 Lieu prévu : <b>'+esc(S.hplan.text)+'</b>':'Aucun créneau prévu pour vous ce jour-là.';if(!$('hca')){const c=caBox(d);if(c)$('hcalc').insertAdjacentHTML('afterend',c)}calcHours()}})}
   document.querySelectorAll('#tabs button').forEach(b=>b.dataset.t===tab?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
@@ -635,9 +661,17 @@ scr.addEventListener('input',e=>{if(['hstart','hend','hpause'].includes(e.target
   if(e.target.id==='hca'){const d=S.defis.find(x=>x.user_id===S.me.id&&x.day===$('hday')?.value&&x.status==='en_cours');const v=parseFloat(String(e.target.value).replace(',','.'));if(d&&$('hcanw'))$('hcanw').hidden=!(v>=0&&v<d.objectif)}
   if(e.target.id==='dca'){const f=$('fdefi');const d=S.defis.find(x=>x.id==f?.dataset.id);const v=parseFloat(String(e.target.value).replace(',','.'));$('dnotebox').hidden=!(d&&v>=0&&v<d.objectif);const pb=$('dprime');if(pb&&d){if(v>=d.objectif){pb.className='dprime on';pb.innerHTML=`🎉 Objectif atteint ! Ta prime : <b>${eur(Math.round(v*PRIME*100)/100)}</b>`}else{pb.className='dprime';pb.innerHTML=v>=0?`Encore ${eur(d.objectif-v)} pour déclencher ta prime de 2 %`:'💶 Prime de 2 % du CA dès que tu atteins l\'objectif'}}}
   if(e.target.id==='dday'){S.dday=e.target.value;render({force:true});caN1()}
-  if(e.target.id==='dplace'){S.dplace=e.target.value;caN1()}});
+  if(e.target.id==='dplace'){S.dplace=e.target.value;caN1()}
+  if(e.target.id==='edest'){kmS().dest=e.target.value;sugAddr(e.target.value)}
+  if(e.target.id==='eorig'){kmS().orig=e.target.value}
+  if(e.target.id==='ekmv'){const K=kmS();K.km=e.target.value;K.one=null;upKm()}});
 scr.addEventListener('change',async e=>{
   if(e.target.id==='hday'){S.hday=e.target.value;S.hplan=null;return render({force:true})}
+  if(e.target.id==='ecat'){S.ecat=e.target.value;S.eday=$('eday')?.value||null;const d=$('edesc')?.value||'';render({force:true});if($('edesc'))$('edesc').value=d;return}
+  if(e.target.id==='eday'){S.eday=e.target.value;return}
+  if(['edest','eorig'].includes(e.target.id)){const K=kmS();K[e.target.id==='edest'?'dest':'orig']=e.target.value;return calcKm()}
+  if(e.target.id==='ear'){const K=kmS();K.ar=e.target.checked;if(K.one){K.km=String(Math.round(K.one*(K.ar?2:1)*10)/10);$('ekmv').value=K.km;upKm()}else calcKm();return}
+  if(e.target.id==='ecv'){const K=kmS();K.cv=e.target.value;try{localStorage.setItem('ab_cv',K.cv)}catch(_){}return upKm()}
   const f=e.target.files&&e.target.files[0];if(!f)return;
   if(e.target.id==='adoc'){if(f.size>10*1024*1024){toast('Fichier trop lourd (10 Mo maximum).');return}S.doc=/^image\//.test(f.type)?{blob:await shrink(f),ext:'jpg',type:'image/jpeg'}:{blob:f,ext:'pdf',type:'application/pdf'};$('adv').innerHTML='<br>Document prêt ✓';return}
   if(e.target.id==='mphoto'){S.photo=await shrink(f);$('mpend').textContent='Photo prête à envoyer'}
@@ -706,6 +740,14 @@ scr.addEventListener('submit',async e=>{
     const du=$('ldu').value,au=$('lau').value;if(!du||!au||au<du){$('lerr').textContent='Vérifiez les dates (la fin doit être après le début).';return}
     const {data:l,error}=await sb.from('leaves').insert({type:$('ltype').value,du,au,motif:$('lmotif').value.trim()}).select().single();if(error)throw error;
     await loadLeaves();render({force:true});notify({type:'leave',id:l.id});toast('Demande envoyée ✓');return}
+  if(id==='fexp'&&$('ecat').value===KM_CAT){
+    const K=kmS();const km=Math.round(parseFloat(String(K.km).replace(',','.'))*10)/10;const cv=Number(K.cv);
+    if(!K.dest.trim()){$('eerr').textContent='Indiquez l\'adresse d\'arrivée.';return}
+    if(!IK[cv]){$('eerr').textContent='Choisissez la puissance fiscale du véhicule.';return}
+    if(!(km>0)){$('eerr').textContent='Distance non calculée : indiquez les kilomètres.';return}
+    const amount=Math.round(km*IK[cv]*100)/100;
+    const {data:x,error}=await sb.from('expenses').insert({day:$('eday').value,cat:KM_CAT,amount,descr:$('edesc').value.trim(),km,cv,orig:(K.orig||DEPOT).trim(),dest:K.dest.trim(),ar:!!K.ar}).select().single();if(error)throw error;
+    S.km=null;S.eday=null;await loadExp();render({force:true});notify({type:'expense',id:x.id});toast('Frais kilométriques envoyés ✓ ('+eur(amount)+')');return}
   if(id==='fexp'){
     const amount=parseFloat(String($('eamt').value).replace(',','.'));if(!(amount>0)){$('eerr').textContent='Indiquez le montant.';return}
     let photo=null;if(S.fphoto){toast('Envoi de la photo…');photo=await upload(S.fphoto)}
