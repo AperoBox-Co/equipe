@@ -150,6 +150,10 @@ textarea{min-height:70px;resize:vertical}
 .ptab{width:100%;border-collapse:collapse;background:var(--card);border-radius:16px;overflow:hidden}.ptab td,.ptab th{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);font-size:15px}.ptab th{font-size:13px;color:var(--mute)}.ptab td:last-child,.ptab th:last-child{text-align:right;font-weight:800}
 .kmbox{background:#eef7f2;border-radius:16px;padding:12px;display:grid;gap:8px}.kmres{background:#fff;border-radius:12px;padding:10px 12px;margin:0;line-height:1.5}.kmres a{color:var(--teal);font-weight:800}.kmnote{color:var(--mute);font-size:12px}
 .chk{display:flex;align-items:center;gap:10px;font-weight:800}.chk input{width:22px;height:22px;margin:0;flex:none}
+.dnav{display:flex;gap:8px;align-items:center}.dnav input{flex:1}.dlist{display:grid;gap:10px}
+.dcard{background:var(--card,#f6f2ee);border-radius:16px;padding:12px 14px;display:grid;gap:4px}.dcard>b{font-size:17px}
+.drow{display:flex;gap:10px;font-size:14px}.drow span{color:var(--mute);min-width:62px;font-weight:700}
+.dj{display:inline-block;font-weight:800;font-size:13px;border-radius:999px;padding:3px 10px;background:#ece8e3;margin-top:4px}.dj.ok{background:#e1f3e8;color:#1f8a4c}.dj.over{background:#fde3df;color:#c2402f}.dj.under{background:#fff1d6;color:#9a6200}.dj.wait{background:#e6f0fa;color:#2d5f8f}
 .cabox{background:#eef7f2;border-radius:16px;padding:12px;display:grid;gap:6px}.cabox small{color:var(--mute);font-size:13px}
 .quick{display:flex;gap:6px;flex-wrap:wrap}.quick button{border:1.5px solid var(--teal);background:none;border-radius:99px;padding:5px 11px;min-height:36px;font-weight:700;cursor:pointer;font-size:14px}
 </style>
@@ -433,6 +437,31 @@ function calcHours(){const a=tmin($('hstart')?.value),b=tmin($('hend')?.value),p
   const w=Math.max(0,b-a-p),pl=S.hplan?.min;const ot=(pl!=null&&w-pl>10)?w-pl:0;
   box.innerHTML=`Travaillé : <b>${hm(w)}</b>${pl!=null?` · prévu ${hm(pl)}`:''}${ot?`<br><span class="ot">Heures supplémentaires : +${hm(ot)}</span>`:''}`;
   $('hjw').hidden=!ot;return ot}
+function loadTsh(d){S.tsh=S.tsh||{};if(S.tsh[d]!==undefined)return;S.tsh[d]=null;sb.from('shifts').select('*').eq('day',d).then(({data})=>{S.tsh[d]=data||[];if(tab==='heures')render({force:true})})}
+function teamDay(){
+  const days=[...new Set(S.hours.map(x=>x.day))].sort().reverse();const td=S.thday||days[0]||iso(todayD());
+  const ss=S.shifts.some(s=>s.day===td)?S.shifts.filter(s=>s.day===td):(loadTsh(td),S.tsh[td]||[]);
+  const tm=s=>String(s).slice(0,5).replace(':','h');const ppl={};
+  S.hours.filter(x=>x.day===td).forEach(x=>{ppl[x.user_id]={id:x.user_id,h:x,sh:[]}});
+  Object.values(S.profiles).forEach(p=>{const sh=ss.filter(s=>s.people.some(n=>first(n)===first(p.name)));if(sh.length)(ppl[p.id]=ppl[p.id]||{id:p.id,h:null,sh:[]}).sh=sh});
+  const L=Object.values(ppl).sort((a,b)=>nameOf(a.id).localeCompare(nameOf(b.id)));let tw=0,tot=0,tca=0;
+  const card=p=>{const x=p.h;const plTxt=p.sh.length?p.sh.map(s=>`${s.place} (${s.hours})`).join(' + '):(x?.planned||'');
+    const pr=p.sh.map(s=>parseH(s.hours)).filter(Boolean);const plMin=pr.length?pr.reduce((a,q)=>a+q.dur,0):(x?.planned_min??null);
+    let st='';if(!x){st=td<=iso(todayD())?'<span class="dj wait">⏳ Heures pas encore notées</span>':'<span class="dj">Prévu</span>'}
+    else{tw+=x.worked_min;if(x.ca!=null)tca+=Number(x.ca);const d=plMin!=null?x.worked_min-plMin:null;
+      if(d==null)st='<span class="dj">Pas de créneau prévu dans le planning</span>';
+      else if(d>10){tot+=d;st=`<span class="dj over">⚠️ Dépassement : +${hm(d)} par rapport au prévu</span>${x.ot_min?` <span class="tag ${x.ot_status}">${OTS[x.ot_status]}</span>`:''}${x.justification?`<br><small>« ${esc(x.justification)} »</small>`:''}`}
+      else if(d<-10)st=`<span class="dj under">${hm(-d)} de moins que prévu</span>`;
+      else st='<span class="dj ok">✓ Conforme au planning</span>'}
+    return `<div class="dcard"><b>${esc(nameOf(p.id))}</b>
+     <div class="drow"><span>Prévu</span><div>${plTxt?'📍 '+esc(plTxt):'—'}${plMin!=null?' · <b>'+hm(plMin)+'</b>':''}</div></div>
+     <div class="drow"><span>Réalisé</span><div>${x?`${tm(x.start_t)} → ${tm(x.end_t)}${x.pause_min?' · pause '+x.pause_min+' min':''} · <b>${hm(x.worked_min)}</b>`:'—'}</div></div>
+     ${x?.ca!=null?`<div class="drow"><span>CA</span><div><b style="color:#1f8a4c">${eur(x.ca)}</b></div></div>`:''}
+     <div>${st}</div>${x&&x.user_id!==S.me.id&&x.ot_status==='attente'?`<div class="row" style="margin-top:8px"><button class="btn sm teal" data-hok="${x.id}">Valider les heures sup</button><button class="btn sm ghost" data-hno="${x.id}">Refuser</button></div>`:''}</div>`};
+  const cards=L.map(card).join('');
+  return `<h3 class="h">Détail de la journée</h3><div class="dnav"><button class="btn sm ghost" data-thnav="-1" aria-label="Jour précédent">◀</button><input type="date" id="thday" value="${td}"><button class="btn sm ghost" data-thnav="1" aria-label="Jour suivant">▶</button></div>
+   <p class="sub" style="margin:6px 0 10px">${fr(td,{weekday:'long',day:'numeric',month:'long'})}${L.length?` · ${hm(tw)} travaillées${tot?` · <b style="color:#c2402f">+${hm(tot)} de dépassement</b>`:''}${tca?` · CA ${eur(tca)}`:''}`:''}</p>
+   <div class="dlist">${cards||'<p class="empty">Personne de prévu ni d\'heures notées ce jour-là.</p>'}</div>`}
 function heures(){
   const day=S.hday||iso(todayD());const ex=S.hours.find(x=>x.user_id===S.me.id&&x.day===day);
   const locked=ex&&['validee','refusee'].includes(ex.ot_status);
@@ -441,7 +470,7 @@ function heures(){
   const row=(x,dec)=>`<div class="item"><div class="ic">${parse(x.day).getDate()}/${parse(x.day).getMonth()+1}</div><div><b>${dec?esc(nameOf(x.user_id))+' · ':''}${tm(x.start_t)} → ${tm(x.end_t)} · ${hm(x.worked_min)}</b><small>${x.place?'📍 '+esc(x.place)+' · ':''}${x.ca!=null?'<b style="display:inline;color:#1f8a4c">CA '+eur(x.ca)+'</b> · ':''}${x.pause_min?'pause '+x.pause_min+' min · ':''}${x.ot_min?`<b style="display:inline;color:#c2402f">+${hm(x.ot_min)} sup</b> · ${esc(x.justification)}`:'pas d\'heure sup'}</small></div>${dec&&x.ot_status==='attente'?`<div class="row"><button class="btn sm teal" data-hok="${x.id}">Valider</button><button class="btn sm ghost" data-hno="${x.id}">Refuser</button></div>`:(x.ot_min?`<span class="tag ${x.ot_status}">${OTS[x.ot_status]}</span>`:'')}</div>`;
   const pl=S.hplan&&S.hplan.day===day?S.hplan:null;
   return `${isResp()?`<h1 class="hello">Heures sup à valider</h1><p class="sub">Le salarié reçoit une notification à chaque décision.</p><div class="list">${others.filter(x=>x.ot_status==='attente').map(x=>row(x,true)).join('')||'<p class="empty">Rien à valider.</p>'}</div>
-   <h3 class="h">Heures de l'équipe</h3><div class="list">${others.filter(x=>x.ot_status!=='attente').slice(0,30).map(x=>row(x,true)).join('')||'<p class="empty">Aucune heure notée pour l\'instant.</p>'}</div><h3 class="h">Mes heures</h3>`:''}
+   ${teamDay()}<h3 class="h">Mes heures</h3>`:''}
   <form id="fhours"><h2 style="font-size:21px">${ex?'Mes heures (déjà notées)':'Noter mes heures'}</h2>
   <label>Jour<input type="date" id="hday" value="${day}" max="${iso(todayD())}"></label>
   <div class="plan" id="hplan">${pl?(pl.text?`📍 Lieu prévu : <b>${esc(pl.text)}</b>`:'Aucun créneau prévu pour vous ce jour-là.'):'Recherche du créneau prévu…'}</div>
@@ -622,6 +651,7 @@ const scr=$('screen');
 scr.addEventListener('click',async e=>{
   const t=e.target.closest('button,[data-go]');if(!t)return;
   if(t.dataset.go)return go(t.dataset.go);
+  if(t.dataset.thnav){S.thday=iso(add(parse($('thday')?.value||iso(todayD())),Number(t.dataset.thnav)));return render({force:true})}
   if(t.dataset.pin!==undefined)return pinKeyPress(t.dataset.pin);
   if(t.dataset.veh!==undefined){SEC.veh=t.dataset.veh;return render({force:true})}
   if(t.id==='seclock'){SEC.unlocked=false;return go('accueil')}
@@ -667,6 +697,7 @@ scr.addEventListener('input',e=>{if(['hstart','hend','hpause'].includes(e.target
   if(e.target.id==='ekmv'){const K=kmS();K.km=e.target.value;K.one=null;upKm()}});
 scr.addEventListener('change',async e=>{
   if(e.target.id==='hday'){S.hday=e.target.value;S.hplan=null;return render({force:true})}
+  if(e.target.id==='thday'){if(e.target.value){S.thday=e.target.value;render({force:true})}return}
   if(e.target.id==='ecat'){S.ecat=e.target.value;S.eday=$('eday')?.value||null;const d=$('edesc')?.value||'';render({force:true});if($('edesc'))$('edesc').value=d;return}
   if(e.target.id==='eday'){S.eday=e.target.value;return}
   if(['edest','eorig'].includes(e.target.id)){const K=kmS();K[e.target.id==='edest'?'dest':'orig']=e.target.value;return calcKm()}
