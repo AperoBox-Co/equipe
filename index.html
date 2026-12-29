@@ -42,6 +42,7 @@ button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
 .item .ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--bg);font-weight:800;font-size:13px;text-align:center;line-height:1.1}
 .item b{display:block;font-size:15px}.item small{color:var(--mute);font-size:13px}
 .tag{font-size:13px;font-weight:800;padding:3px 9px;border-radius:99px;white-space:nowrap}
+.tag.a_justifier{background:#fde3df;color:#c2402f}.ajust{background:#fde3df;border-radius:16px;padding:12px 14px;display:grid;gap:8px;margin-bottom:14px}.ajust small{color:#8e2418}
 .tag.attente{background:#fff1dc;color:#8a5200}.tag.validee{background:#dcf3e7;color:#135f3e}.tag.refusee{background:#fbe1dd;color:#8e2418}
 .btn{border:0;border-radius:14px;min-height:48px;padding:10px 18px;font-weight:800;cursor:pointer;background:#111;color:#fff}
 .btn.coral{background:var(--coral);color:#111}.btn.teal{background:var(--teal);color:#fff}.btn.ghost{background:var(--card);color:var(--ink)}
@@ -429,7 +430,7 @@ function equipe(){
 function parseH(t){const m=[...String(t||'').matchAll(/(\d{1,2})\s*(?:h|:)\s*(\d{2})?/gi)];if(m.length<2)return null;const v=x=>Number(x[1])*60+Number(x[2]||0);const a=v(m[0]),b=v(m[1]);return b>a?{start:a,end:b,dur:b-a}:null}
 const hm=m=>`${Math.floor(m/60)} h ${pad(m%60)}`;
 const tmin=s=>{if(!s)return null;const[a,b]=s.split(':').map(Number);return a*60+b};
-const OTS={attente:'À valider',validee:'Validées',refusee:'Refusées'};
+const OTS={attente:'À valider',validee:'Validées',refusee:'Refusées',a_justifier:'À justifier'};
 async function planFor(day){let ss=S.shifts.filter(s=>s.day===day);if(!S.shifts.some(s=>s.day===day)){const {data}=await sb.from('shifts').select('*').eq('day',day);ss=data||[]}
   const mine=ss.filter(mineShift);const parsed=mine.map(s=>parseH(s.hours)).filter(Boolean);
   const mk=mine.filter(s=>s.kind!=='depot');
@@ -445,6 +446,11 @@ function calcHours(){const a=tmin($('hstart')?.value),b=tmin($('hend')?.value),p
   box.innerHTML=`Travaillé : <b>${hm(w)}</b>${pl!=null?` · prévu ${hm(pl)}`:''}${ot?`<br><span class="ot">Heures supplémentaires : +${hm(ot)}</span>`:''}`;
   $('hjw').hidden=!ot;return ot}
 function loadTsh(d){S.tsh=S.tsh||{};if(S.tsh[d]!==undefined)return;S.tsh[d]=null;sb.from('shifts').select('*').eq('day',d).then(({data})=>{S.tsh[d]=data||[];if(tab==='heures')render({force:true})})}
+function otBtns(x,plTxt,plMin){const d=plMin!=null?x.worked_min-plMin:null;
+  if(x.ot_status==='attente')return `<div class="row" style="margin-top:8px"><button class="btn sm teal" data-hok="${x.id}">✓ Valider les heures sup</button><button class="btn sm ghost" data-hno="${x.id}">✗ Refuser</button></div>`;
+  if(x.ot_status==='a_justifier')return `<small style="color:#8a5200">En attente de l'explication de ${esc(nameOf(x.user_id))}.</small><div class="row" style="margin-top:8px"><button class="btn sm ghost" data-hrel="${x.id}">🔔 Relancer</button><button class="btn sm teal" data-hok="${x.id}">Valider quand même</button><button class="btn sm ghost" data-hno="${x.id}">Refuser</button></div>`;
+  if(x.ot_status==='aucune'&&d!=null&&d>10)return `<div class="row" style="margin-top:8px"><button class="btn sm coral" data-hask="${x.id}" data-pt="${esc(plTxt)}" data-pm="${plMin}">📩 Demander la raison du dépassement</button></div>`;
+  return ''}
 function teamDay(){
   const days=[...new Set(S.hours.map(x=>x.day))].sort().reverse();const td=S.thday||days[0]||iso(todayD());
   const ss=S.shifts.some(s=>s.day===td)?S.shifts.filter(s=>s.day===td):(loadTsh(td),S.tsh[td]||[]);
@@ -457,14 +463,14 @@ function teamDay(){
     let st='';if(!x){st=td<=iso(todayD())?'<span class="dj wait">⏳ Heures pas encore notées</span>':'<span class="dj">Prévu</span>'}
     else{tw+=x.worked_min;if(x.ca!=null)tca+=Number(x.ca);const d=plMin!=null?x.worked_min-plMin:null;
       if(d==null)st='<span class="dj">Pas de créneau prévu dans le planning</span>';
-      else if(d>10){tot+=d;st=`<span class="dj over">⚠️ Dépassement : +${hm(d)} par rapport au prévu</span>${x.ot_min?` <span class="tag ${x.ot_status}">${OTS[x.ot_status]}</span>`:''}${x.justification?`<br><small>« ${esc(x.justification)} »</small>`:''}`}
+      else if(d>10){tot+=d;st=`<span class="dj over">⚠️ Dépassement : +${hm(d)} par rapport au prévu</span>${x.ot_status!=='aucune'?` <span class="tag ${x.ot_status}">${OTS[x.ot_status]}</span>`:''}${x.justification?`<br><small>« ${esc(x.justification)} »</small>`:''}`}
       else if(d<-10)st=`<span class="dj under">${hm(-d)} de moins que prévu</span>`;
       else st='<span class="dj ok">✓ Conforme au planning</span>'}
     return `<div class="dcard"><b>${esc(nameOf(p.id))}</b>
      <div class="drow"><span>Prévu</span><div>${plTxt?'📍 '+esc(plTxt):'—'}${plMin!=null?' · <b>'+hm(plMin)+'</b>':''}</div></div>
      <div class="drow"><span>Réalisé</span><div>${x?`${tm(x.start_t)} → ${tm(x.end_t)}${x.pause_min?' · pause '+x.pause_min+' min':''} · <b>${hm(x.worked_min)}</b>`:'—'}</div></div>
      ${x?.ca!=null?`<div class="drow"><span>CA</span><div><b style="color:#1f8a4c">${eur(x.ca)}</b></div></div>`:''}
-     <div>${st}</div>${x&&x.user_id!==S.me.id&&x.ot_status==='attente'?`<div class="row" style="margin-top:8px"><button class="btn sm teal" data-hok="${x.id}">Valider les heures sup</button><button class="btn sm ghost" data-hno="${x.id}">Refuser</button></div>`:''}</div>`};
+     <div>${st}</div>${x&&x.user_id!==S.me.id?otBtns(x,plTxt,plMin):''}</div>`};
   const cards=L.map(card).join('');
   return `<h3 class="h">Détail de la journée</h3><div class="dnav"><button class="btn sm ghost" data-thnav="-1" aria-label="Jour précédent">◀</button><input type="date" id="thday" value="${td}"><button class="btn sm ghost" data-thnav="1" aria-label="Jour suivant">▶</button></div>
    <p class="sub" style="margin:6px 0 10px">${fr(td,{weekday:'long',day:'numeric',month:'long'})}${L.length?` · ${hm(tw)} travaillées${tot?` · <b style="color:#c2402f">+${hm(tot)} de dépassement</b>`:''}${tca?` · CA ${eur(tca)}`:''}`:''}</p>
@@ -476,7 +482,8 @@ function heures(){
   const tm=s=>String(s).slice(0,5).replace(':','h');
   const row=(x,dec)=>`<div class="item"><div class="ic">${parse(x.day).getDate()}/${parse(x.day).getMonth()+1}</div><div><b>${dec?esc(nameOf(x.user_id))+' · ':''}${tm(x.start_t)} → ${tm(x.end_t)} · ${hm(x.worked_min)}</b><small>${x.place?'📍 '+esc(x.place)+' · ':''}${x.ca!=null?'<b style="display:inline;color:#1f8a4c">CA '+eur(x.ca)+'</b> · ':''}${x.pause_min?'pause '+x.pause_min+' min · ':''}${x.ot_min?`<b style="display:inline;color:#c2402f">+${hm(x.ot_min)} sup</b> · ${esc(x.justification)}`:'pas d\'heure sup'}</small></div>${dec&&x.ot_status==='attente'?`<div class="row"><button class="btn sm teal" data-hok="${x.id}">Valider</button><button class="btn sm ghost" data-hno="${x.id}">Refuser</button></div>`:(x.ot_min?`<span class="tag ${x.ot_status}">${OTS[x.ot_status]}</span>`:'')}</div>`;
   const pl=S.hplan&&S.hplan.day===day?S.hplan:null;
-  return `${isResp()?`<h1 class="hello">Heures sup à valider</h1><p class="sub">Le salarié reçoit une notification à chaque décision.</p><div class="list">${others.filter(x=>x.ot_status==='attente').map(x=>row(x,true)).join('')||'<p class="empty">Rien à valider.</p>'}</div>
+  const aj=mine.filter(x=>x.ot_status==='a_justifier');
+  return `${aj.length?`<div class="ajust"><b>⚠️ Heures sup à justifier</b>${aj.map(x=>`<div class="row" style="justify-content:space-between;align-items:center"><span>${fr(x.day,{weekday:'long',day:'numeric',month:'long'})} : <b>+${hm(x.ot_min)}</b> par rapport au planning</span><button class="btn sm coral" data-hjust="${x.day}">Expliquer</button></div>`).join('')}<small>Votre responsable doit connaître la raison pour valider ou refuser ces heures.</small></div>`:''}${isResp()?`<h1 class="hello">Heures sup à valider</h1><p class="sub">Le salarié reçoit une notification à chaque décision.</p><div class="list">${others.filter(x=>x.ot_status==='attente').map(x=>row(x,true)).join('')||'<p class="empty">Rien à valider.</p>'}</div>
    ${teamDay()}<h3 class="h">Mes heures</h3>`:''}
   <form id="fhours"><h2 style="font-size:21px">${ex?'Mes heures (déjà notées)':'Noter mes heures'}</h2>
   <label>Jour<input type="date" id="hday" value="${day}" max="${iso(todayD())}"></label>
@@ -485,7 +492,7 @@ function heures(){
   <label>Pause (minutes)<input type="number" id="hpause" min="0" max="600" step="5" value="${ex?ex.pause_min:0}" inputmode="numeric" ${locked?'disabled':''}></label>
   <div class="calc" id="hcalc"></div>${caBox(day)}
   <div class="just" id="hjw" hidden><label>Pourquoi ces heures supplémentaires ? (obligatoire)<textarea id="hjust" maxlength="1000" placeholder="Ex. : rangement du stand plus long, client en retard pour une commande…">${ex?esc(ex.justification):''}</textarea></label><small>Votre responsable devra valider ces heures.</small></div>
-  <p class="err" id="herr"></p>${locked?'<p class="fine">Ces heures ont déjà été traitées par votre responsable.</p>':`<button class="btn coral full">${ex?'Modifier mes heures':'Enregistrer mes heures'}</button>`}</form>
+  <p class="err" id="herr"></p>${locked?'<p class="fine">Ces heures ont déjà été traitées par votre responsable.</p>':`<button class="btn coral full">${ex?.ot_status==='a_justifier'?'Envoyer mon explication':ex?'Modifier mes heures':'Enregistrer mes heures'}</button>`}</form>
   <h3 class="h">Mes dernières journées</h3><div class="list">${mine.slice(0,20).map(x=>row(x,false)).join('')||'<p class="empty">Aucune journée notée.</p>'}</div>`;
 }
 function conges(){
@@ -591,7 +598,7 @@ async function pinKeyPress(k){
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){SEC.unlocked=false;SEC.pin=''}});
 const V={accueil,planning,heures,equipe,conges,frais,secu,defis:defisView,primes:primesView};
 function badges(){const b=document.querySelectorAll('#tabs button');b.forEach(x=>x.querySelector('.dot')?.remove());
-  if(!isResp())return;const l=S.leaves.filter(x=>x.status==='attente'&&x.user_id!==S.me.id).length,e=S.expenses.filter(x=>x.status==='attente'&&x.user_id!==S.me.id).length;
+  if(!isResp()){const n=S.hours.filter(x=>x.user_id===S.me.id&&x.ot_status==='a_justifier').length;if(n){const el=document.querySelector('#tabs button[data-t=heures]');const d=document.createElement('span');d.className='dot';d.textContent=n;el.appendChild(d)}return}const l=S.leaves.filter(x=>x.status==='attente'&&x.user_id!==S.me.id).length,e=S.expenses.filter(x=>x.status==='attente'&&x.user_id!==S.me.id).length;
   const put=(t,n)=>{if(!n)return;const el=document.querySelector(`#tabs button[data-t=${t}]`);const d=document.createElement('span');d.className='dot';d.textContent=n;el.appendChild(d)};put('conges',l);put('frais',e);put('heures',S.hours.filter(x=>x.ot_status==='attente'&&x.user_id!==S.me.id).length)}
 function render(keepScroll){
   if(!S.me)return;
@@ -659,6 +666,10 @@ scr.addEventListener('click',async e=>{
   const t=e.target.closest('button,[data-go]');if(!t)return;
   if(t.dataset.go)return go(t.dataset.go);
   if(t.dataset.pmode){S.pmode=t.dataset.pmode;return render({force:true})}
+  if(t.dataset.hask){t.disabled=true;const {data:x,error}=await sb.from('hours').update({planned:t.dataset.pt,planned_min:Number(t.dataset.pm)}).eq('id',t.dataset.hask).select().single();if(error){t.disabled=false;return toast(errMsg(error))}
+    if(x.ot_status==='a_justifier'){notify({type:'overtime',id:x.id});toast('Demande envoyée à '+nameOf(x.user_id)+' ✓')}else toast('Heures mises à jour');await loadHours();return render({force:true})}
+  if(t.dataset.hrel){notify({type:'overtime',id:Number(t.dataset.hrel)});return toast('Relance envoyée ✓')}
+  if(t.dataset.hjust){S.hday=t.dataset.hjust;S.hplan=null;render({force:true});setTimeout(()=>{$('fhours')?.scrollIntoView({behavior:'smooth'});},300);return}
   if(t.dataset.thnav){S.thday=iso(add(parse($('thday')?.value||iso(todayD())),Number(t.dataset.thnav)));return render({force:true})}
   if(t.dataset.pin!==undefined)return pinKeyPress(t.dataset.pin);
   if(t.dataset.veh!==undefined){SEC.veh=t.dataset.veh;return render({force:true})}
